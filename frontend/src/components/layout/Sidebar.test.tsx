@@ -1,8 +1,13 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
+const { promptLoginMock } = vi.hoisted(() => ({ promptLoginMock: vi.fn() }));
+vi.mock('@/features/auth/useLoginPrompt', () => ({
+  useLoginPrompt: () => ({ promptLogin: promptLoginMock }),
+}));
 
 import { Sidebar } from './Sidebar';
 import { useAuth } from '@/features/auth/useAuth';
@@ -36,7 +41,7 @@ describe('Sidebar', () => {
     expect(screen.getAllByRole('link', { name: 'Reclamações' }).length).toBeGreaterThan(0);
   });
 
-  it('visitante só vê as áreas abertas; o que exige conta some do menu', () => {
+  it('visitante vê com cadeado as áreas de morador; clicar pede login', async () => {
     useAuthMock.mockReturnValue({ user: null } as never);
     render(
       <MemoryRouter initialEntries={['/']}>
@@ -51,13 +56,41 @@ describe('Sidebar', () => {
       /vagas/i,
       /reclamações/i,
     ]) {
-      expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
+      const buttons = screen.getAllByRole('button', { name: label });
+      expect(buttons.length).toBeGreaterThan(0);
+      expect(within(buttons[0]).getByLabelText('Requer login')).toBeInTheDocument();
     }
-    expect(screen.queryByLabelText('Requer login')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole('button', { name: /documentos/i })[0]);
+    expect(promptLoginMock).toHaveBeenCalledWith({
+      reason: 'Documentos é para quem tem conta.',
+      destination: '/documentos',
+    });
 
     for (const label of [/indicações/i, /informações/i, /classificados/i]) {
       expect(screen.getAllByRole('link', { name: label }).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('visitante não vê áreas administrativas nem a configuração da conta', () => {
+    useAuthMock.mockReturnValue({ user: null } as never);
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Sidebar open={true} onClose={() => {}} />
+      </MemoryRouter>
+    );
+
+    for (const label of [
+      /cadastros pendentes/i,
+      /gestão de usuários/i,
+      /gestão de reclamações/i,
+      /catálogo de reclamações/i,
+      /moradores/i,
+      /alterar cadastro/i,
+    ]) {
+      expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
     }
   });
 

@@ -1,8 +1,31 @@
 import { NavLink } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 // nota: 'Privacidade' foi removida do menu a pedido; rota /privacidade segue por URL.
 import { useAuth } from '@/features/auth/useAuth';
+import { useLoginPrompt } from '@/features/auth/useLoginPrompt';
 import { DeveloperCredit } from '@/components/branding/DeveloperCredit';
-import { brandColor as hsl, visibleSections, type NavItem } from './navigation';
+import { brandColor as hsl, isLockedForVisitor, visibleSections, type NavItem } from './navigation';
+
+/** Item de morador visto por visitante: cadeado, e o clique abre o popup de login. */
+function LockedItem({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  const Icon = item.icon;
+  const { promptLogin } = useLoginPrompt();
+
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onNavigate?.();
+        promptLogin({ reason: `${item.label} é para quem tem conta.`, destination: item.to });
+      }}
+      className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+    >
+      <Icon className="h-5 w-5 shrink-0" aria-hidden="true" style={{ color: hsl(item.brand) }} />
+      <span className="flex-1 text-left">{item.label}</span>
+      <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Requer login" />
+    </button>
+  );
+}
 
 function ItemLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   const Icon = item.icon;
@@ -38,7 +61,7 @@ function ItemLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
-  const sections = visibleSections(user);
+  const sections = visibleSections(user, undefined, true);
 
   return (
     <div className="flex h-full flex-1 flex-col">
@@ -55,9 +78,13 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 {title}
               </p>
             )}
-            {items.map((item) => (
-              <ItemLink key={item.to} item={item} onNavigate={onNavigate} />
-            ))}
+            {items.map((item) =>
+              isLockedForVisitor(item, user) ? (
+                <LockedItem key={item.to} item={item} onNavigate={onNavigate} />
+              ) : (
+                <ItemLink key={item.to} item={item} onNavigate={onNavigate} />
+              )
+            )}
           </div>
         ))}
       </nav>

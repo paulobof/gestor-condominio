@@ -35,7 +35,10 @@ export interface NavItem {
   end?: boolean;
   /** Permission exigida para ver o item. */
   requires?: string;
-  /** Área só para quem tem conta: visitante (sem login) não vê o item. */
+  /**
+   * Área só para quem tem conta. No menu lateral o visitante vê o item com cadeado (ver
+   * {@link isLockedForVisitor}); na home ele não aparece.
+   */
   requiresLogin?: boolean;
   /** Logado, só aparece para quem mora numa unidade (ou tem a permission indicada aqui). */
   requiresUnit?: string;
@@ -201,17 +204,30 @@ export function canSee(item: NavItem, user: NavUser | null | undefined): boolean
   return has(item.requires);
 }
 
-/** Itens visíveis agrupados por seção, na ordem da lista. Seções vazias ficam de fora. */
+/**
+ * Visitante vê com cadeado as áreas de morador: exigem conta, não são administrativas (sem
+ * permission) e não são configuração da conta. O clique pede o login em vez de navegar.
+ */
+export function isLockedForVisitor(item: NavItem, user: NavUser | null | undefined): boolean {
+  return !user && !!item.requiresLogin && !item.requires && item.section === 'main';
+}
+
+/**
+ * Itens visíveis agrupados por seção, na ordem da lista. Seções vazias ficam de fora.
+ * Com `showLocked`, inclui também os itens com cadeado ({@link isLockedForVisitor}).
+ */
 export function visibleSections(
   user: NavUser | null | undefined,
-  filter: (item: NavItem) => boolean = () => true
+  filter: (item: NavItem) => boolean = () => true,
+  showLocked = false
 ): { section: NavSection; title: string | null; items: NavItem[] }[] {
   const order: NavSection[] = ['main', 'config'];
+  const visible = (i: NavItem) => canSee(i, user) || (showLocked && isLockedForVisitor(i, user));
   return order
     .map((section) => ({
       section,
       title: SECTION_TITLE[section],
-      items: NAV_ITEMS.filter((i) => i.section === section && filter(i) && canSee(i, user)),
+      items: NAV_ITEMS.filter((i) => i.section === section && filter(i) && visible(i)),
     }))
     .filter((s) => s.items.length > 0);
 }

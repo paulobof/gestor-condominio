@@ -1,6 +1,12 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi } from 'vitest';
+const { promptLoginMock } = vi.hoisted(() => ({ promptLoginMock: vi.fn() }));
+vi.mock('./features/auth/useLoginPrompt', () => ({
+  useLoginPrompt: () => ({ promptLogin: promptLoginMock }),
+}));
+
 import App from './App';
 import { NAV_ITEMS, canSee } from './components/layout/navigation';
 import { AuthContext } from './features/auth/AuthProvider';
@@ -142,9 +148,31 @@ describe('App (visitante)', () => {
     );
   }
 
-  it('não mostra ao visitante as áreas que exigem conta', () => {
+  it('mostra ao visitante com cadeado as áreas de morador; clicar pede login', async () => {
     renderVisitor();
-    for (const nome of [/vagas/i, /mural de avisos/i, /perguntas frequentes/i]) {
+    for (const nome of [
+      /vagas/i,
+      /mural de avisos/i,
+      /perguntas frequentes/i,
+      /documentos/i,
+      /reclamações/i,
+    ]) {
+      expect(screen.queryByRole('link', { name: nome })).not.toBeInTheDocument();
+      const card = screen.getByRole('button', { name: nome });
+      expect(within(card).getByLabelText('Requer login')).toBeInTheDocument();
+      expect(card).toHaveTextContent('Entre na sua conta para ver.');
+    }
+
+    await userEvent.click(screen.getByRole('button', { name: /documentos/i }));
+    expect(promptLoginMock).toHaveBeenCalledWith({
+      reason: 'Documentos é para quem tem conta.',
+      destination: '/documentos',
+    });
+  });
+
+  it('não mostra ao visitante áreas administrativas nem a configuração da conta', () => {
+    renderVisitor();
+    for (const nome of [/cadastros pendentes/i, /gestão de usuários/i, /alterar cadastro/i]) {
       expect(screen.queryByRole('link', { name: nome })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: nome })).not.toBeInTheDocument();
     }

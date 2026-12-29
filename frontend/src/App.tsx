@@ -1,14 +1,55 @@
-import { type CSSProperties } from 'react';
+import { type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/useAuth';
-import { brandColor as hsl, visibleSections } from '@/components/layout/navigation';
+import { useLoginPrompt } from '@/features/auth/useLoginPrompt';
+import {
+  brandColor as hsl,
+  isLockedForVisitor,
+  visibleSections,
+  type NavItem,
+} from '@/components/layout/navigation';
 import { Page, PageHeader } from '@/components/layout/Page';
+
+const CARD_FOCUS =
+  'block h-full w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+
+/** Card de área de morador visto por visitante: o clique abre o popup de login em vez de navegar. */
+function CardAction({
+  item,
+  locked,
+  children,
+}: {
+  item: NavItem;
+  locked: boolean;
+  children: ReactNode;
+}) {
+  const { promptLogin } = useLoginPrompt();
+  if (!locked) {
+    return (
+      <Link to={item.to} className={CARD_FOCUS}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        promptLogin({ reason: `${item.label} é para quem tem conta.`, destination: item.to })
+      }
+      className={CARD_FOCUS}
+    >
+      {children}
+    </button>
+  );
+}
 
 export default function App() {
   const { user } = useAuth();
-  // Mesma lista e mesma regra do menu lateral: a home mostra tudo o que o menu mostra.
-  const sections = visibleSections(user, (item) => !item.sidebarOnly);
+  // Mesma lista e mesma regra do menu lateral (inclusive os cadeados do visitante).
+  const sections = visibleSections(user, (item) => !item.sidebarOnly, true);
 
   return (
     <Page variant="list">
@@ -25,12 +66,10 @@ export default function App() {
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.map((item) => {
               const Icon = item.icon;
+              const locked = isLockedForVisitor(item, user);
               return (
                 <li key={item.to}>
-                  <Link
-                    to={item.to}
-                    className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  >
+                  <CardAction item={item} locked={locked}>
                     <Card
                       className="h-full border-l-4 transition-colors hover:bg-[var(--card-hover)] active:bg-[var(--card-hover)]"
                       style={
@@ -48,14 +87,22 @@ export default function App() {
                           <Icon className="h-5 w-5" aria-hidden="true" />
                         </span>
                         <CardTitle className="flex flex-1 items-center gap-2 text-base">
-                          {item.homeTitle ?? item.label}
+                          <span className="flex-1">{item.homeTitle ?? item.label}</span>
+                          {locked && (
+                            <Lock
+                              className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                              aria-label="Requer login"
+                            />
+                          )}
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
-                        <p className="text-sm text-muted-foreground">{item.desc}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {locked ? 'Entre na sua conta para ver.' : item.desc}
+                        </p>
                       </CardContent>
                     </Card>
-                  </Link>
+                  </CardAction>
                 </li>
               );
             })}

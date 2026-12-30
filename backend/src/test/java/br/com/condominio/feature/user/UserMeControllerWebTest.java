@@ -185,7 +185,7 @@ class UserMeControllerWebTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(pwdJson("Atual@123", "Nova@Senha123")))
         .andExpect(status().isNoContent());
-    verify(selfProfileService).changePassword(UID, "Atual@123", "Nova@Senha123");
+    verify(selfProfileService).changePassword(UID, null, "Atual@123", "Nova@Senha123");
   }
 
   @Test
@@ -197,7 +197,7 @@ class UserMeControllerWebTest {
                 .content(pwdJson("Atual@123", "fraca")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-    verify(selfProfileService, never()).changePassword(any(), anyString(), anyString());
+    verify(selfProfileService, never()).changePassword(any(), any(), anyString(), anyString());
   }
 
   @Test
@@ -215,7 +215,7 @@ class UserMeControllerWebTest {
   void changePassword_wrongCurrent_returns400InvalidPassword() throws Exception {
     doThrow(new SelfProfileException("INVALID_PASSWORD", "Senha atual incorreta."))
         .when(selfProfileService)
-        .changePassword(UID, "Errada@123", "Nova@Senha123");
+        .changePassword(UID, null, "Errada@123", "Nova@Senha123");
 
     mvc.perform(
             put("/api/users/me/password")
@@ -230,7 +230,7 @@ class UserMeControllerWebTest {
   void changePassword_reused_returns400PasswordReused() throws Exception {
     doThrow(new SelfProfileException("PASSWORD_REUSED", "Você já usou essa senha recentemente."))
         .when(selfProfileService)
-        .changePassword(UID, "Atual@123", "Antiga@123");
+        .changePassword(UID, null, "Atual@123", "Antiga@123");
 
     mvc.perform(
             put("/api/users/me/password")
@@ -249,6 +249,6 @@ class UserMeControllerWebTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(pwdJson("Atual@123", "Nova@Senha123")))
         .andExpect(status().is4xxClientError());
-    verify(selfProfileService, never()).changePassword(any(), anyString(), anyString());
+    verify(selfProfileService, never()).changePassword(any(), any(), anyString(), anyString());
   }
 }

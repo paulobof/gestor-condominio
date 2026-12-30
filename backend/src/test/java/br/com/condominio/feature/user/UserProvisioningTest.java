@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.com.condominio.feature.access.AccessException;
+import br.com.condominio.feature.auth.RefreshTokenRepository;
 import br.com.condominio.shared.security.ProvisionalPasswordGenerator;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +31,7 @@ class UserProvisioningTest {
 
   @Mock private UserRepository userRepo;
   @Mock private UserEmailRepository emailRepo;
+  @Mock private RefreshTokenRepository refreshTokenRepo;
   @Mock private PasswordEncoder encoder;
   @Mock private ProvisionalPasswordGenerator passwordGenerator;
 
@@ -144,5 +146,6 @@ class UserProvisioningTest {
 
     verify(emailRepo).delete(e);
     verify(userRepo).delete(target);
+    verify(refreshTokenRepo).revokeAllByUserId(TARGET, "user_deleted");
   }
 }

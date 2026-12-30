@@ -53,13 +53,17 @@ public class UserMeController {
         me.userId(), body.fullName(), body.greetingName(), body.phone());
   }
 
-  /** "Meu cadastro": troca a própria senha (exige a atual). A sessão corrente é mantida. */
+  /**
+   * "Meu cadastro": troca a própria senha (exige a atual). Mantém a sessão atual e encerra as
+   * outras.
+   */
   @PutMapping("/password")
   @PreAuthorize("isAuthenticated()")
   public ResponseEntity<Void> changePassword(
       @AuthenticationPrincipal AuthenticatedUserPrincipal me,
       @Valid @RequestBody ChangeOwnPasswordRequest body) {
-    selfProfileService.changePassword(me.userId(), body.currentPassword(), body.newPassword());
+    selfProfileService.changePassword(
+        me.userId(), me.sessionId(), body.currentPassword(), body.newPassword());
     return ResponseEntity.noContent().build();
   }
 }

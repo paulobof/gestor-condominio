@@ -1,6 +1,7 @@
 package br.com.condominio.feature.user;
 
 import br.com.condominio.feature.access.AccessException;
+import br.com.condominio.feature.auth.RefreshTokenRepository;
 import br.com.condominio.shared.security.ProvisionalPasswordGenerator;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,7 @@ public class UserProvisioning {
 
   private final UserRepository userRepo;
   private final UserEmailRepository emailRepo;
+  private final RefreshTokenRepository refreshTokenRepo;
   private final PasswordEncoder encoder;
   private final ProvisionalPasswordGenerator passwordGenerator;
 
@@ -78,9 +80,11 @@ public class UserProvisioning {
   }
 
   /**
-   * Soft delete do usuário: libera o e-mail (soft delete dos UserEmail) e depois o próprio User.
+   * Soft delete do usuário: encerra as sessões, libera o e-mail (soft delete dos UserEmail) e
+   * depois o próprio User.
    */
   public void softDelete(User user, UUID userId) {
+    refreshTokenRepo.revokeAllByUserId(userId, "user_deleted");
     emailRepo.findByUserId(userId).forEach(emailRepo::delete);
     userRepo.delete(user);
   }

@@ -1,5 +1,6 @@
 package br.com.condominio.feature.user;
 
+import br.com.condominio.feature.auth.RefreshTokenService;
 import br.com.condominio.feature.password.PasswordHistory;
 import br.com.condominio.feature.password.PasswordHistoryRepository;
 import br.com.condominio.feature.user.dto.OwnProfileView;
@@ -15,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * "Meu cadastro": o usuário logado consulta/edita os próprios dados (nome, saudação, telefone da
  * conta) e troca a própria senha. A troca exige a senha atual e aplica a mesma política anti-reuso
- * do reset (últimas 5 do {@link PasswordHistory}). A sessão atual é preservada.
+ * do reset (últimas 5 do {@link PasswordHistory}). A sessão atual é preservada; as demais são
+ * encerradas.
  */
 @Service
 @RequiredArgsConstructor
@@ -26,6 +28,7 @@ public class SelfProfileService {
   private final UserEmailRepository emailRepo;
   private final PasswordHistoryRepository historyRepo;
   private final PasswordEncoder passwordEncoder;
+  private final RefreshTokenService refreshTokenService;
 
   @Value("${app.security.password.pepper-version:1}")
   private short pepperVersion;
@@ -46,7 +49,8 @@ public class SelfProfileService {
   }
 
   @Transactional
-  public void changePassword(UUID userId, String currentPassword, String newPassword) {
+  public void changePassword(
+      UUID userId, UUID currentSessionId, String currentPassword, String newPassword) {
     User user = load(userId);
     if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
       log.info("self.password.change rejected userId={} reason=invalid_current", userId);
@@ -60,6 +64,7 @@ public class SelfProfileService {
     user.changePassword(newHash, pepperVersion);
     userRepo.save(user);
     historyRepo.save(PasswordHistory.create(user.getId(), newHash, pepperVersion));
+    refreshTokenService.revokeOtherSessions(userId, currentSessionId, "password_change");
     log.info("self.password.changed userId={}", userId);
   }
 

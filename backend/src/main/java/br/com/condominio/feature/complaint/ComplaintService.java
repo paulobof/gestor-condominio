@@ -1,8 +1,11 @@
 package br.com.condominio.feature.complaint;
 
+import br.com.condominio.feature.activity.ActivityAction;
+import br.com.condominio.feature.activity.ActivityNotifier;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
 import br.com.condominio.shared.time.Clock;
+import br.com.condominio.shared.web.FrontendLinks;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
@@ -26,6 +29,8 @@ public class ComplaintService {
   private final ComplaintPhotoRepository photos;
   private final ComplaintProperties props;
   private final Clock clock;
+  private final ActivityNotifier activity;
+  private final FrontendLinks links;
 
   /** saveAndFlush: o {@code code} vem da sequence no INSERT e precisa estar na resposta. */
   @Transactional
@@ -38,7 +43,20 @@ public class ComplaintService {
     catalog.requireUsable(f.typeId(), f.subtypeId(), f.locationId(), Set.of());
     Complaint c = repo.saveAndFlush(Complaint.create(userId, unitId, f));
     events.flush(c);
-    return views.toView(c, userId);
+    ComplaintView view = views.toView(c, userId);
+    alertManagement(view);
+    return view;
+  }
+
+  /**
+   * Aviso no grupo da gestão (after-commit, via {@link ActivityNotifier}). Só código, tipo/subtipo
+   * e local do catálogo: nada de descrição, complemento, autor ou unidade.
+   */
+  private void alertManagement(ComplaintView v) {
+    String label =
+        "#" + v.code() + " · " + v.typeName() + " / " + v.subtypeName() + " · " + v.locationName();
+    activity.notify(
+        ActivityAction.CREATED, "Reclamação", label, null, links.adminComplaint(v.id()));
   }
 
   /**

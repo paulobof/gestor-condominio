@@ -83,6 +83,20 @@ class ActivityWhatsAppListenerTest {
   }
 
   @Test
+  void buildText_withLink_appendsLinkOnNewLine() {
+    String text =
+        listener.buildText(
+            new ActivityEvent(
+                ActivityAction.CREATED,
+                "Reclamação",
+                "#7",
+                null,
+                "https://app/admin/reclamacoes/x"));
+    assertThat(text)
+        .isEqualTo("🟢 [HML] Criado · Reclamação: '#7'\nhttps://app/admin/reclamacoes/x");
+  }
+
+  @Test
   void buildText_deleted_hasTrashIconAndExcluido() {
     String text =
         listener.buildText(new ActivityEvent(ActivityAction.DELETED, "Aviso", null, null));

@@ -17,6 +17,12 @@ public class ActivityNotifier {
   private final ApplicationEventPublisher publisher;
 
   public void notify(ActivityAction action, String entityType, String label, UUID actorUserId) {
-    publisher.publishEvent(new ActivityEvent(action, entityType, label, actorUserId));
+    notify(action, entityType, label, actorUserId, null);
+  }
+
+  /** Igual ao outro, com o link da tela de gestão do item no fim da mensagem. */
+  public void notify(
+      ActivityAction action, String entityType, String label, UUID actorUserId, String link) {
+    publisher.publishEvent(new ActivityEvent(action, entityType, label, actorUserId, link));
   }
 }

@@ -98,6 +98,9 @@ public class ActivityWhatsAppListener {
     if (role != null) {
       sb.append(" · ").append(role);
     }
+    if (e.link() != null && !e.link().isBlank()) {
+      sb.append("\n").append(e.link());
+    }
     return sb.toString();
   }
 

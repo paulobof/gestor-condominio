@@ -92,6 +92,12 @@ test.describe('Reclamações', () => {
       number: 0,
     });
     mock.get('/admin/complaints/batches', []);
+    mock.get('/admin/complaints/syndic/contact', {
+      source: 'NONE',
+      available: false,
+      maskedPhone: null,
+      configuredPhone: null,
+    });
     mock.post('/admin/complaints/batches/preview', {
       text: 'Reclamações — HELBOR TRILOGY HOME\nLote de 17/10/2026 (1 reclamação)',
       count: 1,
@@ -108,7 +114,9 @@ test.describe('Reclamações', () => {
     await expect(page.getByRole('checkbox')).toBeChecked();
     await page.getByRole('button', { name: 'Gerar texto' }).click();
     await expect(page.getByLabel('Texto do lote')).toHaveValue(/Lote de 17\/10\/2026/);
-    await page.getByRole('button', { name: 'Confirmar envio' }).click();
+    // Sem destino da síndica: o envio por WhatsApp fica desabilitado; confirma o envio manual.
+    await expect(page.getByRole('button', { name: 'Enviar para a síndica' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Já enviei por fora: confirmar' }).click();
     const batch = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/api/admin/complaints/batches')
     );

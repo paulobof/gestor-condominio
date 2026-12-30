@@ -74,7 +74,7 @@ public class AuthService {
     return openSession(user, primaryEmail(userId), rememberMe);
   }
 
-  @Transactional
+  @Transactional(dontRollbackOn = RefreshTokenReusedException.class)
   public LoginResult refresh(String rawRefreshToken) {
     RefreshTokenService.IssuedToken rotated = refreshTokenService.rotate(rawRefreshToken);
     // Conta removida ou desativada não renova, ainda que o refresh token esteja válido.
@@ -106,6 +106,11 @@ public class AuthService {
 
   public void logout(UUID userId) {
     refreshTokenService.revokeAllForUser(userId, "logout");
+  }
+
+  /** Sair com o access token já vencido: quem identifica a pessoa é o cookie de refresh. */
+  public void logoutByRefreshToken(String rawRefreshToken) {
+    refreshTokenService.revokeAllByToken(rawRefreshToken, "logout");
   }
 
   // ──────────────────────────────────────────────────────────────────────────

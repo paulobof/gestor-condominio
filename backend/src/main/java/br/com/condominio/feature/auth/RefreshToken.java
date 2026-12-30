@@ -42,6 +42,13 @@ public class RefreshToken {
   @Column(name = "remember_me", updatable = false)
   private Boolean rememberMe;
 
+  /**
+   * Início da sessão, igual em todas as rotações: base do teto absoluto. {@code null} só em sessão
+   * aberta antes de o teto existir.
+   */
+  @Column(name = "session_started_at", updatable = false)
+  private Instant sessionStartedAt;
+
   @Column(name = "revoked", nullable = false)
   private boolean revoked;
 
@@ -66,13 +73,19 @@ public class RefreshToken {
   private Instant deletedAt;
 
   public static RefreshToken create(
-      UUID userId, String tokenHash, UUID family, Instant expiresAt, Boolean rememberMe) {
+      UUID userId,
+      String tokenHash,
+      UUID family,
+      Instant expiresAt,
+      Boolean rememberMe,
+      Instant sessionStartedAt) {
     RefreshToken t = new RefreshToken();
     t.userId = userId;
     t.tokenHash = tokenHash;
     t.tokenFamily = family;
     t.expiresAt = expiresAt;
     t.rememberMe = rememberMe;
+    t.sessionStartedAt = sessionStartedAt;
     t.revoked = false;
     return t;
   }

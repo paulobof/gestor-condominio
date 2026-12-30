@@ -88,6 +88,9 @@ app:
       # Sem / com "Permanecer conectado". Janela deslizante: cada renovação recomeça a contagem.
       session-refresh-ttl: ${APP_JWT_SESSION_REFRESH_TTL:PT12H}
       remember-refresh-ttl: ${APP_JWT_REMEMBER_REFRESH_TTL:P30D}
+      # Teto absoluto da sessão, contado do login, e tolerância para abas que renovam juntas.
+      session-max-lifetime: ${APP_JWT_SESSION_MAX_LIFETIME:P90D}
+      refresh-rotation-grace: ${APP_JWT_REFRESH_ROTATION_GRACE:PT10S}
       active-kid: ${APP_JWT_ACTIVE_KID:v1}
       keys: ${APP_JWT_KEYS:v1:VFJPQ0EtRVNTRS1KV1QtRU0tUFJPRC09PT09PT09PT09PT0=}
     cors:

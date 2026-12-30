@@ -46,11 +46,16 @@ public class AuthController {
     return ResponseEntity.ok(new LoginResponse(result.accessToken(), result.user()));
   }
 
+  /** Público de propósito: com o access token vencido, sair ainda precisa encerrar a sessão. */
   @PostMapping("/logout")
   public ResponseEntity<Void> logout(
-      @AuthenticationPrincipal AuthenticatedUserPrincipal principal, HttpServletResponse response) {
+      @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+      @CookieValue(value = RefreshCookieWriter.COOKIE_NAME, required = false) String refreshToken,
+      HttpServletResponse response) {
     if (principal != null) {
       authService.logout(principal.userId());
+    } else if (refreshToken != null && !refreshToken.isBlank()) {
+      authService.logoutByRefreshToken(refreshToken);
     }
     refreshCookie.clear(response);
     return ResponseEntity.noContent().build();

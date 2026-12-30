@@ -11,6 +11,17 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
   Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+  /**
+   * O token foi trocado há no máximo {@code seconds} segundos? Consulta o banco (e o relógio dele)
+   * porque, numa renovação simultânea, a entidade já carregada ainda parece ativa.
+   */
+  @Query(
+      value =
+          "SELECT count(*) > 0 FROM refresh_token WHERE id = :id AND revoked_reason = 'rotation' "
+              + "AND revoked_at >= clock_timestamp() - make_interval(secs => :seconds)",
+      nativeQuery = true)
+  boolean wasRotatedWithin(@Param("id") UUID id, @Param("seconds") double seconds);
+
   @Modifying
   @Query(
       value =

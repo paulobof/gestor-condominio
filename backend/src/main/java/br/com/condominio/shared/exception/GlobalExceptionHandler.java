@@ -2,6 +2,7 @@ package br.com.condominio.shared.exception;
 
 import br.com.condominio.feature.access.AccessException;
 import br.com.condominio.feature.announcement.AnnouncementException;
+import br.com.condominio.feature.auth.RefreshTokenRotatedException;
 import br.com.condominio.feature.classified.ClassifiedException;
 import br.com.condominio.feature.complaint.ComplaintException;
 import br.com.condominio.feature.document.DocumentException;
@@ -334,6 +335,22 @@ public class GlobalExceptionHandler {
                 "Unauthorized",
                 "INVALID_CREDENTIALS",
                 "E-mail ou senha inválidos, ou cadastro não ativo.",
+                requestId()));
+  }
+
+  /**
+   * Outra aba acabou de renovar esta sessão. Código próprio para o cliente repetir uma vez, já com
+   * o cookie novo; o cookie não é tocado.
+   */
+  @ExceptionHandler(RefreshTokenRotatedException.class)
+  public ResponseEntity<ApiError> handleRefreshRotated(RefreshTokenRotatedException ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(
+            ApiError.of(
+                401,
+                "Unauthorized",
+                "SESSION_ROTATED",
+                "Sessão renovada em outra aba. Tente novamente.",
                 requestId()));
   }
 

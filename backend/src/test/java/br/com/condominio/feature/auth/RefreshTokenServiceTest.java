@@ -93,9 +93,23 @@ class RefreshTokenServiceTest {
     verify(repo, never()).save(any());
   }
 
+  @Test
+  void tetoAbsoluto_limitaValidadeECookie_eDepoisDeleExigeLogin() {
+    RefreshToken t = existing(true, NOW.plusSeconds(60));
+    ReflectionTestUtils.setField(t, "sessionStartedAt", NOW.minus(Duration.ofDays(85)));
+    RefreshTokenService.IssuedToken issued = service.rotate("raw");
+    assertThat(issued.expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(5)));
+    assertThat(issued.cookieMaxAge()).isEqualTo(Duration.ofDays(5));
+    assertThat(saved().getSessionStartedAt()).isEqualTo(NOW.minus(Duration.ofDays(85)));
+
+    ReflectionTestUtils.setField(t, "sessionStartedAt", NOW.minus(Duration.ofDays(90)));
+    assertThatThrownBy(() -> service.rotate("raw")).hasMessageContaining("expired");
+  }
+
   private RefreshToken existing(Boolean rememberMe, Instant expiresAt) {
     String hash = RefreshTokenService.sha256("raw");
-    RefreshToken t = RefreshToken.create(userId, hash, UUID.randomUUID(), expiresAt, rememberMe);
+    RefreshToken t =
+        RefreshToken.create(userId, hash, UUID.randomUUID(), expiresAt, rememberMe, null);
     ReflectionTestUtils.setField(t, "id", UUID.randomUUID());
     when(repo.findByTokenHash(hash)).thenReturn(Optional.of(t));
     when(repo.revokeIfActive(t.getId(), "rotation")).thenReturn(1);

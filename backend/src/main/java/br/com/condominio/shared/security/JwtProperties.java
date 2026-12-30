@@ -23,6 +23,12 @@ public class JwtProperties {
   /** Com "Permanecer conectado". */
   private Duration rememberRefreshTtl = Duration.ofDays(30);
 
+  /** Teto absoluto: por mais que renove, a sessão acaba e pede login de novo. */
+  private Duration sessionMaxLifetime = Duration.ofDays(90);
+
+  /** Renovar com token trocado há menos que isto é outra aba, não reuso. */
+  private Duration refreshRotationGrace = Duration.ofSeconds(10);
+
   private String activeKid;
   private List<String> keys = List.of();
 }

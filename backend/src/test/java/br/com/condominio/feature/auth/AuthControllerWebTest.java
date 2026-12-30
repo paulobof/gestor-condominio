@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -33,7 +34,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * Contrato HTTP do {@link AuthController}: login/refresh (públicos) com cookie HttpOnly de refresh,
- * 401 em credencial inválida, 403 em refresh sem cookie, e /me /logout exigindo autenticação.
+ * 401 em credencial inválida, 403 em refresh sem cookie, /me exigindo autenticação e /logout que
+ * funciona até com access token vencido.
  */
 @WebMvcTest(controllers = AuthController.class)
 @Import({SecurityConfig.class, JwtAuthenticationConverter.class, RefreshCookieWriter.class})
@@ -169,5 +171,36 @@ class AuthControllerWebTest {
         .andExpect(status().isNoContent())
         .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
     verify(authService).logout(UID);
+  }
+
+  @Test
+  void refresh_outraAbaAcabouDeRenovar_codigoProprio_semTocarNoCookie() throws Exception {
+    when(authService.refresh("ref-old")).thenThrow(new RefreshTokenRotatedException());
+
+    mvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", "ref-old")))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("SESSION_ROTATED"))
+        .andExpect(header().doesNotExist("Set-Cookie"));
+  }
+
+  @Test
+  void logout_comAccessTokenVencido_encerraPeloCookieDeRefresh() throws Exception {
+    when(jwtService.parseAccessToken("vencido")).thenThrow(new IllegalArgumentException("expired"));
+
+    mvc.perform(
+            post("/api/auth/logout")
+                .header("Authorization", "Bearer vencido")
+                .cookie(new Cookie("refresh_token", "ref-1")))
+        .andExpect(status().isNoContent())
+        .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
+    verify(authService).logoutByRefreshToken("ref-1");
+  }
+
+  @Test
+  void logout_semSessaoNenhuma_soLimpaOCookie() throws Exception {
+    mvc.perform(post("/api/auth/logout"))
+        .andExpect(status().isNoContent())
+        .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
+    verifyNoInteractions(authService);
   }
 }

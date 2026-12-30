@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,63 +28,106 @@ public class RefreshTokenService {
   /** Issue a new refresh token for the user (new family), recording the "remember me" choice. */
   @Transactional
   public IssuedToken issueNew(UUID userId, boolean rememberMe) {
-    return issueIntoFamily(userId, UUID.randomUUID(), rememberMe);
+    return issueIntoFamily(userId, UUID.randomUUID(), rememberMe, clock.now());
   }
 
   /**
    * Rotate the given token, returning a new one that keeps the original "remember me" choice.
-   * Detects replay → revoke family.
+   * Detects replay → revoke family. A token rotated moments ago is just another tab renewing at the
+   * same time: refused, but the family stays.
    */
-  @Transactional
+  @Transactional(dontRollbackOn = RefreshTokenReusedException.class)
   public IssuedToken rotate(String rawToken) {
-    String hash = sha256(rawToken);
     RefreshToken existing =
-        repo.findByTokenHash(hash)
+        repo.findByTokenHash(sha256(rawToken))
             .orElseThrow(() -> new SecurityException("Unknown refresh token"));
-    if (existing.getExpiresAt().isBefore(clock.now())) {
+    Instant now = clock.now();
+    // Sessão anterior ao teto absoluto: passa a contar desta renovação.
+    Instant startedAt =
+        existing.getSessionStartedAt() == null ? now : existing.getSessionStartedAt();
+    if (existing.getExpiresAt().isBefore(now) || !sessionLimit(startedAt).isAfter(now)) {
       throw new SecurityException("Refresh token expired");
     }
     int revoked = repo.revokeIfActive(existing.getId(), "rotation");
     if (revoked == 0) {
+      if (wasJustRotated(existing)) throw new RefreshTokenRotatedException();
       // Token already used → replay attack. Revoke entire family.
-      int familyCount = repo.revokeFamily(existing.getTokenFamily(), "replay-detected");
+      int familyCount =
+          untilNoneLeft(() -> repo.revokeFamily(existing.getTokenFamily(), "replay-detected"));
       log.warn(
           "Refresh token replay detected for user {}, revoked {} tokens in family {}",
           existing.getUserId(),
           familyCount,
           existing.getTokenFamily());
-      throw new SecurityException("Refresh token replay detected");
+      throw new RefreshTokenReusedException();
     }
     return issueIntoFamily(
-        existing.getUserId(), existing.getTokenFamily(), existing.getRememberMe());
+        existing.getUserId(), existing.getTokenFamily(), existing.getRememberMe(), startedAt);
+  }
+
+  /**
+   * Encerra todas as sessões do dono do cookie. Só vale token em uso (ou trocado neste instante):
+   * um token antigo, vazado, não pode servir para derrubar a pessoa.
+   */
+  @Transactional
+  public void revokeAllByToken(String rawToken, String reason) {
+    repo.findByTokenHash(sha256(rawToken))
+        .filter(t -> !t.getExpiresAt().isBefore(clock.now()))
+        .filter(t -> !t.isRevoked() || wasJustRotated(t))
+        .ifPresent(t -> revokeAllForUser(t.getUserId(), reason));
   }
 
   @Transactional
   public void revokeAllForUser(UUID userId, String reason) {
-    repo.revokeAllByUserId(userId, reason);
+    untilNoneLeft(() -> repo.revokeAllByUserId(userId, reason));
   }
 
   /** Encerra as outras sessões; sem saber qual é a atual, encerra todas (lado seguro). */
   @Transactional
   public void revokeOtherSessions(UUID userId, UUID currentSessionId, String reason) {
     if (currentSessionId == null) {
-      repo.revokeAllByUserId(userId, reason);
+      revokeAllForUser(userId, reason);
     } else {
-      repo.revokeOthersByUserId(userId, currentSessionId, reason);
+      untilNoneLeft(() -> repo.revokeOthersByUserId(userId, currentSessionId, reason));
     }
   }
 
-  private IssuedToken issueIntoFamily(UUID userId, UUID family, Boolean rememberMe) {
+  /**
+   * Repete a revogação até não sobrar nada: se uma renovação está em curso, o UPDATE espera por ela
+   * mas não enxerga o token que ela acabou de gravar; só o comando seguinte enxerga.
+   */
+  private static int untilNoneLeft(IntSupplier revoke) {
+    int total = 0;
+    for (int n = revoke.getAsInt(); n > 0; n = revoke.getAsInt()) total += n;
+    return total;
+  }
+
+  private boolean wasJustRotated(RefreshToken token) {
+    return repo.wasRotatedWithin(
+        token.getId(), jwtProps.getRefreshRotationGrace().toMillis() / 1000.0);
+  }
+
+  private Instant sessionLimit(Instant startedAt) {
+    return startedAt.plus(jwtProps.getSessionMaxLifetime());
+  }
+
+  private IssuedToken issueIntoFamily(
+      UUID userId, UUID family, Boolean rememberMe, Instant startedAt) {
     byte[] bytes = new byte[32];
     secureRandom.nextBytes(bytes);
     String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     String hash = sha256(rawToken);
-    Duration ttl = ttlFor(rememberMe);
-    Instant expiresAt = clock.now().plus(ttl);
-    RefreshToken entity = RefreshToken.create(userId, hash, family, expiresAt, rememberMe);
-    repo.save(entity);
+    Instant now = clock.now();
+    Instant expiresAt = now.plus(ttlFor(rememberMe));
+    if (expiresAt.isAfter(sessionLimit(startedAt))) expiresAt = sessionLimit(startedAt);
+    repo.save(RefreshToken.create(userId, hash, family, expiresAt, rememberMe, startedAt));
     boolean sessionCookie = Boolean.FALSE.equals(rememberMe);
-    return new IssuedToken(userId, rawToken, expiresAt, family, sessionCookie ? null : ttl);
+    return new IssuedToken(
+        userId,
+        rawToken,
+        expiresAt,
+        family,
+        sessionCookie ? null : Duration.between(now, expiresAt));
   }
 
   private Duration ttlFor(Boolean rememberMe) {

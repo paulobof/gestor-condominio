@@ -49,6 +49,7 @@ public class SecurityConfig {
                         "/api/auth/login/passkey",
                         "/api/auth/login/passkey/options",
                         "/api/auth/refresh",
+                        "/api/auth/logout",
                         "/api/auth/register-master",
                         "/api/auth/password/request-reset",
                         "/api/auth/password/consume-reset")

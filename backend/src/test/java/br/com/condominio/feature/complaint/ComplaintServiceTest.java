@@ -7,6 +7,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
+import br.com.condominio.shared.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -25,6 +28,9 @@ class ComplaintServiceTest {
   private ComplaintEventWriter events;
   private ComplaintViewAssembler views;
   private ComplaintPhotoRepository photos;
+  private ComplaintProperties props;
+  private Clock clock;
+  private final Instant now = Instant.parse("2026-12-29T15:00:00Z");
   private ComplaintService service;
 
   private final UUID author = UUID.randomUUID();
@@ -38,7 +44,10 @@ class ComplaintServiceTest {
     events = mock(ComplaintEventWriter.class);
     views = mock(ComplaintViewAssembler.class);
     photos = mock(ComplaintPhotoRepository.class);
-    service = new ComplaintService(repo, catalog, events, views, photos);
+    props = new ComplaintProperties();
+    clock = mock(Clock.class);
+    when(clock.now()).thenReturn(now);
+    service = new ComplaintService(repo, catalog, events, views, photos, props, clock);
     // simula o UUID que o Hibernate atribui no persist
     when(repo.saveAndFlush(any(Complaint.class)))
         .thenAnswer(
@@ -70,6 +79,31 @@ class ComplaintServiceTest {
         .extracting("code")
         .isEqualTo("NO_UNIT");
     verifyNoInteractions(repo);
+  }
+
+  @Test
+  void create_dailyLimitReached_isTooManyAndNothingSaved() {
+    props.setMaxPerDay(3);
+    when(repo.countCreatedSinceIncludingCancelled(author, now.minus(Duration.ofHours(24))))
+        .thenReturn(3L);
+    assertThatThrownBy(() -> service.create(author, unit, fields()))
+        .isInstanceOf(ComplaintException.class)
+        .hasMessageContaining("3 reclamações nas últimas 24 horas")
+        .extracting("code")
+        .isEqualTo("DAILY_LIMIT");
+    verify(repo, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void create_belowDailyLimit_saves() {
+    when(repo.countCreatedSinceIncludingCancelled(eq(author), any())).thenReturn(9L);
+    service.create(author, unit, fields());
+    verify(repo).saveAndFlush(any(Complaint.class));
+  }
+
+  @Test
+  void dailyLimit_defaultsToTen() {
+    assertThat(new ComplaintProperties().getMaxPerDay()).isEqualTo(10);
   }
 
   @Test

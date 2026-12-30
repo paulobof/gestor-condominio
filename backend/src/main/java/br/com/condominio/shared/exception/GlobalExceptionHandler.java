@@ -90,6 +90,7 @@ public class GlobalExceptionHandler {
           case "FORBIDDEN", "NO_UNIT" -> HttpStatus.FORBIDDEN;
           case "INVALID_STATE", "DUPLICATE_NAME", "BATCH_STALE" -> HttpStatus.CONFLICT;
           case "CATALOG_INVALID" -> HttpStatus.UNPROCESSABLE_ENTITY;
+          case "DAILY_LIMIT" -> HttpStatus.TOO_MANY_REQUESTS;
           default -> HttpStatus.BAD_REQUEST;
         };
     return ResponseEntity.status(status)

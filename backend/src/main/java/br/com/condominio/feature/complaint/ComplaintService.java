@@ -2,6 +2,8 @@ package br.com.condominio.feature.complaint;
 
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
+import br.com.condominio.shared.time.Clock;
+import java.time.Duration;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +24,8 @@ public class ComplaintService {
   private final ComplaintEventWriter events;
   private final ComplaintViewAssembler views;
   private final ComplaintPhotoRepository photos;
+  private final ComplaintProperties props;
+  private final Clock clock;
 
   /** saveAndFlush: o {@code code} vem da sequence no INSERT e precisa estar na resposta. */
   @Transactional
@@ -30,10 +34,28 @@ public class ComplaintService {
       throw new ComplaintException(
           "NO_UNIT", "Só moradores com unidade podem registrar reclamações.");
     }
+    requireBelowDailyLimit(userId);
     catalog.requireUsable(f.typeId(), f.subtypeId(), f.locationId(), Set.of());
     Complaint c = repo.saveAndFlush(Complaint.create(userId, unitId, f));
     events.flush(c);
     return views.toView(c, userId);
+  }
+
+  /**
+   * Anti-abuso: no máximo {@code app.complaints.max-per-day} aberturas em 24h por usuário. Dois
+   * envios simultâneos no limite podem passar juntos (sem lock); aceitável para este fim.
+   */
+  private void requireBelowDailyLimit(UUID userId) {
+    int max = props.getMaxPerDay();
+    long recent =
+        repo.countCreatedSinceIncludingCancelled(userId, clock.now().minus(Duration.ofHours(24)));
+    if (recent >= max) {
+      throw new ComplaintException(
+          "DAILY_LIMIT",
+          "Você já registrou "
+              + max
+              + " reclamações nas últimas 24 horas. Tente novamente mais tarde.");
+    }
   }
 
   @Transactional(readOnly = true)

@@ -125,6 +125,8 @@ app:
     whatsapp:
       enabled: ${APP_ALERTS_WHATSAPP_ENABLED:false}
       group-jid: ${APP_ALERTS_WHATSAPP_GROUP_JID:}
+  complaints:
+    max-per-day: ${APP_COMPLAINTS_MAX_PER_DAY:10}
   recommendation:
     consent-base-url: ${APP_RECOMMENDATION_CONSENT_BASE_URL:http://localhost:5173/indicacoes/pendentes}
 

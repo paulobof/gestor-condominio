@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, refreshSession } from '@/lib/api';
 
 export interface AuthenticatedUserView {
   id: string;
@@ -27,8 +27,7 @@ export async function login(
 }
 
 export async function refresh(): Promise<LoginResponse> {
-  const r = await api.post<LoginResponse>('/auth/refresh');
-  return r.data;
+  return refreshSession();
 }
 
 export async function logout(): Promise<void> {

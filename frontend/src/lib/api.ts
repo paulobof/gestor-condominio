@@ -1,9 +1,12 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
+import type { LoginResponse } from '@/features/auth/api/authApi';
+
+type RefreshedSession = LoginResponse;
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
 let accessToken: string | null = null;
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<RefreshedSession> | null = null;
 let onUnauthorized: (() => void) | null = null;
 
 export function setAccessToken(token: string | null) {
@@ -37,7 +40,7 @@ api.interceptors.response.use(
     ) {
       original._retried = true;
       try {
-        const newToken = await refreshAccess();
+        const { accessToken: newToken } = await refreshSession();
         if (newToken) {
           original.headers.Authorization = `Bearer ${newToken}`;
           return api.request(original);
@@ -51,17 +54,34 @@ api.interceptors.response.use(
   }
 );
 
-async function refreshAccess(): Promise<string | null> {
-  if (refreshPromise) return refreshPromise;
-  refreshPromise = (async () => {
-    try {
-      const r = await axios.post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
-      const token = r.data?.accessToken as string | undefined;
-      if (token) setAccessToken(token);
-      return token ?? null;
-    } finally {
+/** Espera a resposta da outra aba gravar o cookie novo antes de repetir. */
+const ROTATED_RETRY_DELAY_MS = 500;
+
+async function postRefresh(): Promise<RefreshedSession> {
+  const send = () =>
+    axios.post<RefreshedSession>(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
+  try {
+    return (await send()).data;
+  } catch (err) {
+    const code = (err as AxiosError<{ code?: string }>).response?.data?.code;
+    if (code !== 'SESSION_ROTATED') throw err;
+    await new Promise((resolve) => setTimeout(resolve, ROTATED_RETRY_DELAY_MS));
+    return (await send()).data;
+  }
+}
+
+/**
+ * Renova a sessão pelo cookie. Uma chamada por vez nesta aba; se outra aba renovou no mesmo
+ * instante, repete uma única vez, já com o cookie que ela recebeu.
+ */
+export function refreshSession(): Promise<RefreshedSession> {
+  refreshPromise ??= postRefresh()
+    .then((session) => {
+      if (session.accessToken) setAccessToken(session.accessToken);
+      return session;
+    })
+    .finally(() => {
       refreshPromise = null;
-    }
-  })();
+    });
   return refreshPromise;
 }

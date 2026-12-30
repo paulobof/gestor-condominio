@@ -11,7 +11,7 @@ export type ComplaintStatus =
 export const STATUS_LABEL: Record<ComplaintStatus, string> = {
   OPEN: 'Aberta',
   IN_REVIEW: 'Em análise',
-  READY: 'Pronta p/ encaminhar',
+  READY: 'Aceita',
   FORWARDED: 'Encaminhada',
   RESOLVED: 'Resolvida',
   REJECTED: 'Recusada',

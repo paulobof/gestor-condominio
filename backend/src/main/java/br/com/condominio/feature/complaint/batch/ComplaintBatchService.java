@@ -79,7 +79,7 @@ public class ComplaintBatchService {
       if (c.getStatus() != ComplaintStatus.READY) {
         throw new ComplaintException(
             "INVALID_STATE",
-            "A reclamação #" + c.getCode() + " não está mais pronta para encaminhar. Recarregue.");
+            "A reclamação #" + c.getCode() + " não está mais aceita aguardando envio. Recarregue.");
       }
     }
     return list;

@@ -247,9 +247,9 @@ export function ComplaintAdminDetailPage() {
                   <Button
                     className="min-h-[44px]"
                     disabled={busy}
-                    onClick={() => run(() => adminAction(id, 'ready'), 'Pronta para encaminhar.')}
+                    onClick={() => run(() => adminAction(id, 'ready'), 'Reclamação aceita.')}
                   >
-                    Marcar como pronta
+                    Aceitar
                   </Button>
                 )}
                 {c.status === 'READY' && (

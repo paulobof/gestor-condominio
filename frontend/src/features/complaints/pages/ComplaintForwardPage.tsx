@@ -44,7 +44,7 @@ export function ComplaintForwardPage() {
         setTotal(list.length);
         setSelected(new Set(list.map((c) => c.id)));
       })
-      .catch(() => toast.error('Erro ao carregar as reclamações prontas.'));
+      .catch(() => toast.error('Erro ao carregar as reclamações aceitas.'));
     listBatches()
       .then(setBatches)
       .catch(() => {});
@@ -111,11 +111,11 @@ export function ComplaintForwardPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Prontas para encaminhar ({total})</CardTitle>
+          <CardTitle className="text-lg">Aceitas, aguardando envio à síndica ({total})</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {ready.length === 0 && (
-            <p className="text-muted-foreground">Nenhuma reclamação pronta.</p>
+            <p className="text-muted-foreground">Nenhuma reclamação aceita aguardando envio.</p>
           )}
           <ul className="space-y-1">
             {ready.map((c) => (

@@ -115,7 +115,7 @@ describe('ComplaintAdminDetailPage', () => {
     renderAt();
     await userEvent.click(await screen.findByRole('button', { name: 'Iniciar análise' }));
     expect(adminAction).toHaveBeenCalledWith('c1', 'start-review');
-    expect(await screen.findByRole('button', { name: 'Marcar como pronta' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Aceitar' })).toBeInTheDocument();
   });
 
   it('recusar exige motivo', async () => {

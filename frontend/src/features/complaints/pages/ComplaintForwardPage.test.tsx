@@ -186,6 +186,6 @@ describe('ComplaintForwardPage', () => {
     renderPage();
     expect(await screen.findAllByRole('checkbox')).toHaveLength(3);
     expect(adminQueue).toHaveBeenCalledWith(['READY'], 1);
-    expect(screen.getByText(/Prontas para encaminhar \(3\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Aceitas, aguardando envio à síndica \(3\)/)).toBeInTheDocument();
   });
 });

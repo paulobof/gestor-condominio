@@ -200,8 +200,13 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiError> handleAccess(AccessException ex) {
     HttpStatus status =
         switch (ex.getCode()) {
-          case "ROLE_LIMIT_REACHED", "EMAIL_TAKEN", "CANNOT_DELETE_SELF", "INVITE_NOT_PENDING" ->
+          case "ROLE_LIMIT_REACHED",
+                  "EMAIL_TAKEN",
+                  "CANNOT_DELETE_SELF",
+                  "INVITE_NOT_PENDING",
+                  "LAST_ROLE" ->
               HttpStatus.CONFLICT;
+          case "ADMIN_ONLY" -> HttpStatus.FORBIDDEN;
           case "ROLE_NOT_FOUND", "USER_NOT_FOUND" -> HttpStatus.NOT_FOUND;
           case "ROLE_NOT_ASSIGNABLE", "USER_NOT_ACTIVE", "ROLE_NOT_CREATABLE" ->
               HttpStatus.UNPROCESSABLE_ENTITY;

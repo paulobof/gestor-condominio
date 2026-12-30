@@ -16,6 +16,7 @@ import br.com.condominio.feature.access.dto.AssignableRoleView;
 import br.com.condominio.feature.access.dto.CreateUserRequest;
 import br.com.condominio.feature.access.dto.CreatedUserResponse;
 import br.com.condominio.feature.access.dto.RoleBadge;
+import br.com.condominio.feature.access.dto.RoleView;
 import br.com.condominio.feature.access.dto.UpdateUserRequest;
 import br.com.condominio.feature.access.dto.UserAccessRow;
 import br.com.condominio.feature.access.dto.UserDetail;
@@ -86,6 +87,28 @@ class AccessServiceTest {
     return r;
   }
 
+  private Role role(short id, String label, Short maxHolders, boolean assignable, RoleName name) {
+    Role r = role(id, label, maxHolders, assignable);
+    doReturn(name).when(r).getName();
+    return r;
+  }
+
+  /** Ator é o admin: tem a role MANAGER (id 1, acesso total). */
+  private void actorIsAdmin(boolean admin) {
+    Role manager = role((short) 1, "Síndico", (short) 1, false, RoleName.MANAGER);
+    when(roleRepo.findByName(RoleName.MANAGER)).thenReturn(Optional.of(manager));
+    when(userRoleRepo.existsById(new UserRoleId(ACTOR, (short) 1))).thenReturn(admin);
+  }
+
+  /** Alvo é (ou não) o admin. Requer actorIsAdmin(...) antes (stub de findByName(MANAGER)). */
+  private void targetIsAdmin(boolean admin) {
+    when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 1))).thenReturn(admin);
+  }
+
+  private static UserRole held(UUID userId, int roleId) {
+    return new UserRole(new UserRoleId(userId, (short) roleId), null, null);
+  }
+
   private User activeUser() {
     User u = mock(User.class);
     when(u.getStatus()).thenReturn(UserStatus.ACTIVE);
@@ -95,6 +118,7 @@ class AccessServiceTest {
   @Test
   void assign_happyPath_savesUserRoleAndLog() {
     Role r = role((short) 6, "Editor do Mural", null, true);
+    actorIsAdmin(true);
     User target = activeUser();
     when(roleRepo.findById((short) 6)).thenReturn(Optional.of(r));
     when(userRepo.findById(TARGET)).thenReturn(Optional.of(target));
@@ -109,6 +133,7 @@ class AccessServiceTest {
   @Test
   void assign_alreadyHasRole_isNoOp() {
     Role r = role((short) 6, "Editor do Mural", null, true);
+    actorIsAdmin(true);
     User target = activeUser();
     when(roleRepo.findById((short) 6)).thenReturn(Optional.of(r));
     when(userRepo.findById(TARGET)).thenReturn(Optional.of(target));
@@ -123,17 +148,120 @@ class AccessServiceTest {
   @Test
   void assign_atMaxHolders_throwsLimit() {
     Role r = role((short) 2, "Conselheiro", (short) 3, true);
+    actorIsAdmin(true);
     User target = activeUser();
     when(roleRepo.findById((short) 2)).thenReturn(Optional.of(r));
     when(userRepo.findById(TARGET)).thenReturn(Optional.of(target));
     when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 2))).thenReturn(false);
-    when(userRoleRepo.countById_RoleId((short) 2)).thenReturn(3L);
+    // só titulares ATIVOS contam (excluído/desativado não ocupa vaga)
+    when(userRoleRepo.countActiveHolders((short) 2)).thenReturn(3L);
 
     assertThatThrownBy(() -> service.assign(ACTOR, TARGET, (short) 2))
         .isInstanceOf(AccessException.class)
         .extracting("code")
         .isEqualTo("ROLE_LIMIT_REACHED");
     verify(userRoleRepo, never()).save(any());
+  }
+
+  @Test
+  void assign_belowMaxHolders_countingOnlyActiveHolders_saves() {
+    Role r = role((short) 2, "Conselheiro", (short) 3, true);
+    actorIsAdmin(true);
+    User target = activeUser();
+    when(roleRepo.findById((short) 2)).thenReturn(Optional.of(r));
+    when(userRepo.findById(TARGET)).thenReturn(Optional.of(target));
+    when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 2))).thenReturn(false);
+    when(userRoleRepo.countActiveHolders((short) 2)).thenReturn(2L);
+
+    service.assign(ACTOR, TARGET, (short) 2);
+
+    verify(userRoleRepo).save(any(UserRole.class));
+  }
+
+  @Test
+  void assign_administrativeRole_byDelegate_isAllowed() {
+    // Gestor de Acessos (delegado, não-admin) pode dar perfis administrativos como Porteiro
+    Role r = role((short) 5, "Porteiro", null, true, RoleName.DOORMAN);
+    actorIsAdmin(false);
+    targetIsAdmin(false);
+    User target = activeUser();
+    when(roleRepo.findById((short) 5)).thenReturn(Optional.of(r));
+    when(userRepo.findById(TARGET)).thenReturn(Optional.of(target));
+    when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 5))).thenReturn(false);
+
+    service.assign(ACTOR, TARGET, (short) 5);
+
+    verify(userRoleRepo).save(any(UserRole.class));
+  }
+
+  @Test
+  void assign_accessManagerRole_byDelegate_isForbidden() {
+    Role r = role((short) 11, "Gestor de Acessos", null, true, RoleName.ACCESS_MANAGER);
+    actorIsAdmin(false);
+    when(roleRepo.findById((short) 11)).thenReturn(Optional.of(r));
+
+    assertThatThrownBy(() -> service.assign(ACTOR, TARGET, (short) 11))
+        .isInstanceOf(AccessException.class)
+        .hasMessage("Somente o administrador pode conceder ou remover o perfil Gestor de Acessos.")
+        .extracting("code")
+        .isEqualTo("ADMIN_ONLY");
+    verify(userRoleRepo, never()).save(any());
+  }
+
+  @Test
+  void remove_ownAccessManagerRole_byDelegate_isForbidden() {
+    Role r = role((short) 11, "Gestor de Acessos", null, true, RoleName.ACCESS_MANAGER);
+    actorIsAdmin(false);
+    when(roleRepo.findById((short) 11)).thenReturn(Optional.of(r));
+
+    assertThatThrownBy(() -> service.remove(ACTOR, ACTOR, (short) 11))
+        .isInstanceOf(AccessException.class)
+        .extracting("code")
+        .isEqualTo("ADMIN_ONLY");
+    verify(userRoleRepo, never()).deleteById(any());
+  }
+
+  @Test
+  void assign_accessManagerRole_byAdmin_isAllowed() {
+    Role r = role((short) 11, "Gestor de Acessos", null, true, RoleName.ACCESS_MANAGER);
+    actorIsAdmin(true);
+    User target = activeUser();
+    when(roleRepo.findById((short) 11)).thenReturn(Optional.of(r));
+    when(userRepo.findById(TARGET)).thenReturn(Optional.of(target));
+    when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 11))).thenReturn(false);
+
+    service.assign(ACTOR, TARGET, (short) 11);
+
+    verify(userRoleRepo).save(any(UserRole.class));
+  }
+
+  @Test
+  void assign_toAdminTarget_byDelegate_isForbidden() {
+    Role r = role((short) 5, "Porteiro", null, true, RoleName.DOORMAN);
+    actorIsAdmin(false);
+    targetIsAdmin(true);
+    when(roleRepo.findById((short) 5)).thenReturn(Optional.of(r));
+
+    assertThatThrownBy(() -> service.assign(ACTOR, TARGET, (short) 5))
+        .isInstanceOf(AccessException.class)
+        .hasMessage("Somente o administrador pode alterar os perfis do administrador.")
+        .extracting("code")
+        .isEqualTo("ADMIN_ONLY");
+    verify(userRoleRepo, never()).save(any());
+  }
+
+  @Test
+  void remove_fromAdminTarget_byDelegate_isForbidden() {
+    Role r = role((short) 5, "Porteiro", null, true, RoleName.DOORMAN);
+    actorIsAdmin(false);
+    targetIsAdmin(true);
+    when(roleRepo.findById((short) 5)).thenReturn(Optional.of(r));
+
+    assertThatThrownBy(() -> service.remove(ACTOR, TARGET, (short) 5))
+        .isInstanceOf(AccessException.class)
+        .extracting("code")
+        .isEqualTo("ADMIN_ONLY");
+    verify(userRoleRepo, never()).deleteById(any());
   }
 
   @Test
@@ -150,6 +278,7 @@ class AccessServiceTest {
   @Test
   void assign_userNotActive_throws() {
     Role r = role((short) 6, "Editor do Mural", null, true);
+    actorIsAdmin(true);
     User pending = mock(User.class);
     when(roleRepo.findById((short) 6)).thenReturn(Optional.of(r));
     when(pending.getStatus()).thenReturn(UserStatus.PENDING_APPROVAL);
@@ -164,8 +293,11 @@ class AccessServiceTest {
   @Test
   void remove_happyPath_deletesAndLogs() {
     Role r = role((short) 6, "Editor do Mural", null, true);
+    actorIsAdmin(true);
     when(roleRepo.findById((short) 6)).thenReturn(Optional.of(r));
     when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 6))).thenReturn(true);
+    when(userRoleRepo.findById_UserId(TARGET))
+        .thenReturn(List.of(held(TARGET, 4), held(TARGET, 6)));
 
     service.remove(ACTOR, TARGET, (short) 6);
 
@@ -176,6 +308,7 @@ class AccessServiceTest {
   @Test
   void remove_notHeld_isNoOp() {
     Role r = role((short) 6, "Editor do Mural", null, true);
+    actorIsAdmin(true);
     when(roleRepo.findById((short) 6)).thenReturn(Optional.of(r));
     when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 6))).thenReturn(false);
 
@@ -186,12 +319,58 @@ class AccessServiceTest {
   }
 
   @Test
+  void remove_lastRole_throwsLastRole() {
+    Role r = role((short) 5, "Porteiro", null, true);
+    actorIsAdmin(true);
+    when(roleRepo.findById((short) 5)).thenReturn(Optional.of(r));
+    when(userRoleRepo.existsById(new UserRoleId(TARGET, (short) 5))).thenReturn(true);
+    when(userRoleRepo.findById_UserId(TARGET)).thenReturn(List.of(held(TARGET, 5)));
+
+    assertThatThrownBy(() -> service.remove(ACTOR, TARGET, (short) 5))
+        .isInstanceOf(AccessException.class)
+        .hasMessage("O usuário precisa ter ao menos um perfil.")
+        .extracting("code")
+        .isEqualTo("LAST_ROLE");
+    verify(userRoleRepo, never()).deleteById(any());
+    verify(logRepo, never()).save(any());
+  }
+
+  @Test
+  void roles_listsAllRolesWithAssignableAndMaxHolders_orderedById() {
+    Role resident = role((short) 4, "Morador", null, false, RoleName.RESIDENT);
+    Role council = role((short) 2, "Conselheiro", (short) 3, true, RoleName.COUNCIL);
+    when(roleRepo.findAll()).thenReturn(List.of(resident, council));
+
+    assertThat(service.roles())
+        .containsExactly(
+            new RoleView((short) 2, "COUNCIL", "Conselheiro", (short) 3, true),
+            new RoleView((short) 4, "RESIDENT", "Morador", null, false));
+  }
+
+  @Test
+  void listUsers_badgesIncludeNonAssignableRoles() {
+    var u1 = new UserSearchResult(TARGET, "Ana Lima", "602C", null);
+    Role resident = role((short) 4, "Morador", null, false);
+    Role doorman = role((short) 5, "Porteiro", null, true);
+    when(userSearchRepo.findActivePageAll(PageRequest.of(0, 20)))
+        .thenReturn(new PageImpl<>(List.of(u1)));
+    when(roleRepo.findAll()).thenReturn(List.of(resident, doorman));
+    when(userRoleRepo.findById_UserIdIn(List.of(TARGET)))
+        .thenReturn(List.of(held(TARGET, 5), held(TARGET, 4)));
+
+    Page<UserAccessRow> page = service.listUsers("", PageRequest.of(0, 20));
+
+    assertThat(page.getContent().get(0).roles())
+        .containsExactly(new RoleBadge((short) 4, "Morador"), new RoleBadge((short) 5, "Porteiro"));
+  }
+
+  @Test
   void listUsers_mapsRolesIntoBadges_withPhone() {
     var u1 = new UserSearchResult(TARGET, "Ana Lima", "A-101", "+5511999999999");
     Role muralEditor = role((short) 6, "Editor do Mural", null, true);
     when(userSearchRepo.findActivePageAll(PageRequest.of(0, 20)))
         .thenReturn(new PageImpl<>(List.of(u1)));
-    when(roleRepo.findByAssignableTrue()).thenReturn(List.of(muralEditor));
+    when(roleRepo.findAll()).thenReturn(List.of(muralEditor));
     when(userRoleRepo.findById_UserIdIn(List.of(TARGET)))
         .thenReturn(List.of(new UserRole(new UserRoleId(TARGET, (short) 6), null, ACTOR)));
 
@@ -208,7 +387,7 @@ class AccessServiceTest {
     var u1 = new UserSearchResult(TARGET, "Bruno Sá", null, null);
     when(userSearchRepo.findActivePageAll(PageRequest.of(0, 20)))
         .thenReturn(new PageImpl<>(List.of(u1)));
-    when(roleRepo.findByAssignableTrue()).thenReturn(List.of());
+    when(roleRepo.findAll()).thenReturn(List.of());
     when(userRoleRepo.findById_UserIdIn(List.of(TARGET))).thenReturn(List.of());
 
     Page<UserAccessRow> page = service.listUsers("   ", PageRequest.of(0, 20));
@@ -220,7 +399,7 @@ class AccessServiceTest {
   void listUsers_withTerm_trimsAndUsesByTerm() {
     when(userSearchRepo.findActivePageByTerm("ana", PageRequest.of(0, 20)))
         .thenReturn(new PageImpl<>(List.of()));
-    when(roleRepo.findByAssignableTrue()).thenReturn(List.of());
+    when(roleRepo.findAll()).thenReturn(List.of());
 
     service.listUsers("  ana  ", PageRequest.of(0, 20));
 
@@ -228,19 +407,11 @@ class AccessServiceTest {
   }
 
   @Test
-  void userRoleIds_filtersToAssignable() {
-    Role council = role((short) 2, "Conselheiro", (short) 3, true);
-    Role muralEditor = role((short) 6, "Editor do Mural", null, true);
-    when(roleRepo.findByAssignableTrue()).thenReturn(List.of(council, muralEditor));
+  void userRoleIds_returnsAllRolesOfUser_includingNonAssignable() {
     when(userRoleRepo.findById_UserId(TARGET))
-        .thenReturn(
-            List.of(
-                new UserRole(
-                    new UserRoleId(TARGET, (short) 4), null, null), // RESIDENT, não-assignable
-                new UserRole(
-                    new UserRoleId(TARGET, (short) 6), null, null))); // MURAL_EDITOR, assignable
+        .thenReturn(List.of(held(TARGET, 4), held(TARGET, 6)));
 
-    assertThat(service.userRoleIds(TARGET)).containsExactly((short) 6);
+    assertThat(service.userRoleIds(TARGET)).containsExactly((short) 4, (short) 6);
   }
 
   @Test
@@ -331,6 +502,61 @@ class AccessServiceTest {
         .extracting("code")
         .isEqualTo("ROLE_NOT_CREATABLE");
     verify(userRepo, never()).save(any());
+  }
+
+  private void creatable(Role... assignable) {
+    Role resident = role((short) 4, "Morador", null, false, RoleName.RESIDENT);
+    when(roleRepo.findByAssignableTrue()).thenReturn(List.of(assignable));
+    when(roleRepo.findByName(RoleName.RESIDENT)).thenReturn(Optional.of(resident));
+    when(emailRepo.findActiveByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.empty());
+  }
+
+  @Test
+  void createUser_withAdministrativeRole_savesRoles() {
+    Role doorman = role((short) 5, "Porteiro", null, true, RoleName.DOORMAN);
+    creatable(doorman);
+    User saved = mock(User.class);
+    when(saved.getId()).thenReturn(TARGET);
+    when(saved.getPhone()).thenReturn("+5511999997777");
+    when(provisioning.createActiveUser(null, "Ana", "+5511999999999", "ana@x.com"))
+        .thenReturn(saved);
+
+    service.createUser(
+        ACTOR,
+        new CreateUserRequest(
+            "Ana", "ana@x.com", "+5511999999999", null, List.of((short) 4, (short) 5)));
+
+    verify(userRoleRepo, org.mockito.Mockito.times(2)).save(any(UserRole.class));
+  }
+
+  @Test
+  void createUser_withAccessManagerRole_byNonAdmin_isForbidden() {
+    Role accessManager = role((short) 11, "Gestor de Acessos", null, true, RoleName.ACCESS_MANAGER);
+    creatable(accessManager);
+    actorIsAdmin(false);
+
+    CreateUserRequest req =
+        new CreateUserRequest("Ana", "ana@x.com", "+5511999999999", null, List.of((short) 11));
+    assertThatThrownBy(() -> service.createUser(ACTOR, req))
+        .isInstanceOf(AccessException.class)
+        .extracting("code")
+        .isEqualTo("ADMIN_ONLY");
+    verify(provisioning, never()).createActiveUser(any(), any(), any(), any());
+  }
+
+  @Test
+  void createUser_roleAtMaxHolders_throwsLimit() {
+    Role council = role((short) 2, "Conselheiro", (short) 3, true, RoleName.COUNCIL);
+    creatable(council);
+    when(userRoleRepo.countActiveHolders((short) 2)).thenReturn(3L);
+
+    CreateUserRequest req =
+        new CreateUserRequest("Ana", "ana@x.com", "+5511999999999", null, List.of((short) 2));
+    assertThatThrownBy(() -> service.createUser(ACTOR, req))
+        .isInstanceOf(AccessException.class)
+        .extracting("code")
+        .isEqualTo("ROLE_LIMIT_REACHED");
+    verify(provisioning, never()).createActiveUser(any(), any(), any(), any());
   }
 
   @Test

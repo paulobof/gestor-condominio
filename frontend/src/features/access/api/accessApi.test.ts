@@ -7,7 +7,7 @@ vi.mock('@/lib/api', () => ({
 import { api } from '@/lib/api';
 import {
   listUsers,
-  listAssignableRoles,
+  listRoles,
   getUserRoleIds,
   assignRole,
   removeRole,
@@ -35,9 +35,9 @@ describe('accessApi — contrato com o backend', () => {
     expect(get).toHaveBeenCalledWith('/access/users', { params: { q: 'ana', page: 1, size: 20 } });
   });
 
-  it('listAssignableRoles faz GET em /access/roles', async () => {
+  it('listRoles faz GET em /access/roles (todas as roles, com assignable/maxHolders)', async () => {
     get.mockResolvedValue({ data: [] });
-    await listAssignableRoles();
+    await listRoles();
     expect(get).toHaveBeenCalledWith('/access/roles');
   });
 

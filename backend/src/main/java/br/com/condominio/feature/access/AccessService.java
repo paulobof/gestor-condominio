@@ -4,6 +4,7 @@ import br.com.condominio.feature.access.dto.AssignableRoleView;
 import br.com.condominio.feature.access.dto.CreateUserRequest;
 import br.com.condominio.feature.access.dto.CreatedUserResponse;
 import br.com.condominio.feature.access.dto.RoleBadge;
+import br.com.condominio.feature.access.dto.RoleView;
 import br.com.condominio.feature.access.dto.UpdateUserRequest;
 import br.com.condominio.feature.access.dto.UserAccessRow;
 import br.com.condominio.feature.access.dto.UserDetail;
@@ -30,10 +31,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -46,8 +45,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Gestão de acessos: atribuir/remover roles geríveis (assignable) a usuários, com validação de
- * {@code max_holders} e auditoria imutável. Autorização ({@code ROLE_ASSIGN}) é feita no
- * controller.
+ * {@code max_holders} (só titulares ativos contam), auditoria imutável e a regra de que o usuário
+ * fica com ao menos um perfil. A permission {@code ROLE_ASSIGN} é checada no controller; aqui fica
+ * a regra anti-escalada: o admin (role {@code MANAGER}) pode tudo; quem recebeu a delegação ({@code
+ * ACCESS_MANAGER}) gere as demais roles, mas não concede/remove {@code ACCESS_MANAGER} (nem a
+ * própria) e não altera os perfis do admin. A role de admin não é gerível por aqui.
  */
 @Service
 @RequiredArgsConstructor
@@ -66,10 +68,19 @@ public class AccessService {
   private final UserProvisioning provisioning;
   private final PasswordResetService passwordResetService;
 
+  /** Todas as roles; as não-geríveis (admin, Morador) a tela mostra só como leitura. */
   @Transactional(readOnly = true)
-  public List<AssignableRoleView> assignableRoles() {
-    return roleRepo.findByAssignableTrue().stream()
-        .map(r -> new AssignableRoleView(r.getId(), r.getName().name(), r.getLabel()))
+  public List<RoleView> roles() {
+    return roleRepo.findAll().stream()
+        .sorted(Comparator.comparing(Role::getId))
+        .map(
+            r ->
+                new RoleView(
+                    r.getId(),
+                    r.getName() == null ? null : r.getName().name(),
+                    r.getLabel(),
+                    r.getMaxHolders(),
+                    r.isAssignable()))
         .toList();
   }
 
@@ -83,10 +94,11 @@ public class AccessService {
         .toList();
   }
 
-  private Set<Short> creatableRoleIds() {
-    return creatableRoles().stream()
-        .map(AssignableRoleView::id)
-        .collect(Collectors.toCollection(HashSet::new));
+  private Map<Short, Role> creatableRolesById() {
+    Map<Short, Role> byId = new HashMap<>();
+    roleRepo.findByAssignableTrue().forEach(r -> byId.put(r.getId(), r));
+    roleRepo.findByName(RoleName.RESIDENT).ifPresent(r -> byId.put(r.getId(), r));
+    return byId;
   }
 
   @Transactional(readOnly = true)
@@ -99,15 +111,14 @@ public class AccessService {
     List<UUID> ids = page.getContent().stream().map(UserSearchResult::id).toList();
 
     Map<Short, String> labelById =
-        roleRepo.findByAssignableTrue().stream()
-            .collect(Collectors.toMap(Role::getId, Role::getLabel));
+        roleRepo.findAll().stream().collect(Collectors.toMap(Role::getId, Role::getLabel));
 
     Map<UUID, List<RoleBadge>> rolesByUser = new HashMap<>();
     if (!ids.isEmpty()) {
       for (UserRole ur : userRoleRepo.findById_UserIdIn(ids)) {
         String label = labelById.get(ur.getId().getRoleId());
         if (label == null) {
-          continue; // role não-gerível: não vira badge
+          continue; // role inexistente (defensivo)
         }
         rolesByUser
             .computeIfAbsent(ur.getId().getUserId(), k -> new ArrayList<>())
@@ -126,19 +137,16 @@ public class AccessService {
                 rolesByUser.getOrDefault(u.id(), List.of())));
   }
 
+  /** Todas as roles do usuário (inclusive as não-geríveis, exibidas como leitura). */
   @Transactional(readOnly = true)
   public List<Short> userRoleIds(UUID userId) {
-    Set<Short> assignable =
-        roleRepo.findByAssignableTrue().stream().map(Role::getId).collect(Collectors.toSet());
-    return userRoleRepo.findById_UserId(userId).stream()
-        .map(ur -> ur.getId().getRoleId())
-        .filter(assignable::contains)
-        .toList();
+    return userRoleRepo.findById_UserId(userId).stream().map(ur -> ur.getId().getRoleId()).toList();
   }
 
   @Transactional
   public void assign(UUID actorId, UUID targetUserId, short roleId) {
     Role role = requireAssignableRole(roleId);
+    authorizeRoleChange(actorId, targetUserId, role);
     requireActiveUser(targetUserId);
     UserRoleId id = new UserRoleId(targetUserId, roleId);
     if (userRoleRepo.existsById(id)) {
@@ -146,22 +154,21 @@ public class AccessService {
     }
     // NOTE: check-then-act sob max_holders tem corrida teórica entre count e save. Aceitável:
     // app single-instance, operação rara do síndico; a PK de user_role impede duplicar o mesmo par.
-    if (role.getMaxHolders() != null
-        && userRoleRepo.countById_RoleId(roleId) >= role.getMaxHolders()) {
-      throw new AccessException(
-          "ROLE_LIMIT_REACHED",
-          "Limite de " + role.getMaxHolders() + " atingido para " + role.getLabel() + ".");
-    }
+    requireBelowMaxHolders(role);
     userRoleRepo.save(new UserRole(id, Instant.now(), actorId));
     logRepo.save(RoleAssignmentLog.assign(targetUserId, roleId, actorId));
   }
 
   @Transactional
   public void remove(UUID actorId, UUID targetUserId, short roleId) {
-    requireAssignableRole(roleId);
+    Role role = requireAssignableRole(roleId);
+    authorizeRoleChange(actorId, targetUserId, role);
     UserRoleId id = new UserRoleId(targetUserId, roleId);
     if (!userRoleRepo.existsById(id)) {
       return; // idempotente: não tinha a role
+    }
+    if (userRoleRepo.findById_UserId(targetUserId).size() <= 1) {
+      throw new AccessException("LAST_ROLE", "O usuário precisa ter ao menos um perfil.");
     }
     userRoleRepo.deleteById(id);
     logRepo.save(RoleAssignmentLog.remove(targetUserId, roleId, actorId));
@@ -173,12 +180,17 @@ public class AccessService {
       throw new AccessException("EMAIL_TAKEN", "E-mail já cadastrado.");
     }
     requireUnitExists(req.unitId());
-    Set<Short> creatable = creatableRoleIds();
+    Map<Short, Role> creatable = creatableRolesById();
     for (Short rid : req.roleIds()) {
-      if (!creatable.contains(rid)) {
+      Role role = creatable.get(rid);
+      if (role == null) {
         throw new AccessException(
             "ROLE_NOT_CREATABLE", "Perfil não pode ser atribuído no cadastro.");
       }
+      if (role.getName() == RoleName.ACCESS_MANAGER) {
+        requireAdmin(actorId, ACCESS_MANAGER_ADMIN_ONLY);
+      }
+      requireBelowMaxHolders(role);
     }
     User user =
         provisioning.createActiveUser(req.unitId(), req.fullName(), req.phone(), req.email());
@@ -279,6 +291,50 @@ public class AccessService {
   private void requireUnitExists(UUID unitId) {
     if (unitId != null && unitRepo.findById(unitId).isEmpty()) {
       throw new AccessException("UNIT_NOT_FOUND", "Unidade não encontrada.");
+    }
+  }
+
+  static final String ACCESS_MANAGER_ADMIN_ONLY =
+      "Somente o administrador pode conceder ou remover o perfil Gestor de Acessos.";
+  static final String ADMIN_TARGET_ADMIN_ONLY =
+      "Somente o administrador pode alterar os perfis do administrador.";
+
+  /**
+   * Anti-escalada de privilégio. O admin pode tudo. O delegado (ROLE_ASSIGN via Gestor de Acessos)
+   * não concede/remove Gestor de Acessos (inclusive a própria) e não altera os perfis do admin.
+   */
+  private void authorizeRoleChange(UUID actorId, UUID targetUserId, Role role) {
+    if (isAdmin(actorId)) {
+      return;
+    }
+    if (role.getName() == RoleName.ACCESS_MANAGER) {
+      throw new AccessException("ADMIN_ONLY", ACCESS_MANAGER_ADMIN_ONLY);
+    }
+    if (isAdmin(targetUserId)) {
+      throw new AccessException("ADMIN_ONLY", ADMIN_TARGET_ADMIN_ONLY);
+    }
+  }
+
+  private void requireAdmin(UUID actorId, String message) {
+    if (!isAdmin(actorId)) {
+      throw new AccessException("ADMIN_ONLY", message);
+    }
+  }
+
+  /** Admin = quem tem a role MANAGER (id 1, todas as permissions). */
+  private boolean isAdmin(UUID userId) {
+    return roleRepo
+        .findByName(RoleName.MANAGER)
+        .map(m -> userRoleRepo.existsById(new UserRoleId(userId, m.getId())))
+        .orElse(false);
+  }
+
+  private void requireBelowMaxHolders(Role role) {
+    if (role.getMaxHolders() != null
+        && userRoleRepo.countActiveHolders(role.getId()) >= role.getMaxHolders()) {
+      throw new AccessException(
+          "ROLE_LIMIT_REACHED",
+          "Limite de " + role.getMaxHolders() + " atingido para " + role.getLabel() + ".");
     }
   }
 

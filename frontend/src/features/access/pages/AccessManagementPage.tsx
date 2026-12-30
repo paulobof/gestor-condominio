@@ -8,7 +8,7 @@ import { inviteResentMessage, inviteSentMessage } from '@/lib/invite';
 import { PendingPasswordBadge } from '@/components/PendingPasswordBadge';
 import {
   listUsers,
-  listAssignableRoles,
+  listRoles,
   getUserRoleIds,
   assignRole,
   removeRole,
@@ -20,8 +20,10 @@ import {
   updateUser,
   resendUserInvite,
   type AssignableRole,
+  type RoleOption,
   type UserAccessRow,
 } from '../api/accessApi';
+import { ACCESS_MANAGER_ROLE, ADMIN_ROLE } from '../roles';
 
 function errorMessage(err: unknown, fallback: string): string {
   const maybe = err as { response?: { data?: { message?: string } } };
@@ -49,8 +51,9 @@ export function AccessManagementPage() {
   const { user } = useAuth();
   const canManage = user?.authorities.includes('USER_MANAGE') ?? false;
   const canAssign = user?.authorities.includes('ROLE_ASSIGN') ?? false;
+  const isAdmin = user?.roles?.includes(ADMIN_ROLE) ?? false;
 
-  const [roles, setRoles] = useState<AssignableRole[]>([]);
+  const [roles, setRoles] = useState<RoleOption[]>([]);
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<UserAccessRow[]>([]);
   const [page, setPage] = useState(0);
@@ -64,7 +67,7 @@ export function AccessManagementPage() {
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
-    listAssignableRoles()
+    listRoles()
       .then(setRoles)
       .catch(() => toast.error('Erro ao carregar os perfis de acesso.'));
   }, []);
@@ -113,7 +116,7 @@ export function AccessManagementPage() {
     setSelected(null);
   };
 
-  const toggle = async (role: AssignableRole) => {
+  const toggle = async (role: RoleOption) => {
     if (!selected) return;
     const has = roleIds.has(role.id);
     setRoleIds((prev) => {
@@ -292,6 +295,7 @@ export function AccessManagementPage() {
 
       {adding && (
         <AddUserForm
+          isAdmin={isAdmin}
           onDone={() => {
             setAdding(false);
             setQuery('');
@@ -313,43 +317,141 @@ export function AccessManagementPage() {
       )}
 
       {selected && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              {selected.displayName}
-              {selected.unitLabel ? ` — ${selected.unitLabel}` : ''}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {roles.map((role) => (
-              <label key={role.id} className="flex min-h-[44px] items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5"
-                  checked={roleIds.has(role.id)}
-                  onChange={() => toggle(role)}
-                  aria-label={role.label}
-                  disabled={pending.has(role.id)}
-                />
-                <span>{role.label}</span>
-              </label>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-[44px]"
-              onClick={backFromRoles}
-            >
-              Voltar à busca
-            </Button>
-          </CardContent>
-        </Card>
+        <RolesPanel
+          user={selected}
+          roles={roles}
+          roleIds={roleIds}
+          pending={pending}
+          isAdmin={isAdmin}
+          onToggle={(r) => void toggle(r)}
+          onBack={backFromRoles}
+        />
       )}
     </Page>
   );
 }
 
-function AddUserForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+/**
+ * Perfis de um usuário: marca/desmarca as roles geríveis (várias ao mesmo tempo) e mostra as fixas
+ * (admin, Morador) só como leitura. Espelha as regras do backend: não tirar o último perfil; só o
+ * admin mexe em Gestor de Acessos e nos perfis do admin. O backend é quem decide (403/409).
+ */
+function RolesPanel({
+  user,
+  roles,
+  roleIds,
+  pending,
+  isAdmin,
+  onToggle,
+  onBack,
+}: {
+  user: UserAccessRow;
+  roles: RoleOption[];
+  roleIds: Set<number>;
+  pending: Set<number>;
+  isAdmin: boolean;
+  onToggle: (role: RoleOption) => void;
+  onBack: () => void;
+}) {
+  const manageable = roles.filter((r) => r.assignable);
+  const fixed = roles.filter((r) => !r.assignable && roleIds.has(r.id));
+  const targetIsAdmin = roles.some((r) => r.name === ADMIN_ROLE && roleIds.has(r.id));
+  const lockedByAdmin = !isAdmin && targetIsAdmin;
+
+  const reasonFor = (role: RoleOption): string | null => {
+    if (lockedByAdmin) return null; // aviso único acima da lista
+    if (!isAdmin && role.name === ACCESS_MANAGER_ROLE) {
+      return 'Só o administrador concede ou remove este perfil.';
+    }
+    if (roleIds.has(role.id) && roleIds.size === 1) {
+      return 'O usuário precisa ter ao menos um perfil.';
+    }
+    return null;
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">
+          Perfis de {user.displayName}
+          {user.unitLabel ? ` — ${user.unitLabel}` : ''}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          Marque todos os perfis que o usuário deve ter. Cada alteração é salva na hora.
+        </p>
+        {lockedByAdmin && (
+          <p role="note" className="rounded-lg border border-border px-3 py-2 text-sm">
+            Somente o administrador pode alterar os perfis do administrador.
+          </p>
+        )}
+        {fixed.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Perfis fixos</p>
+            <div className="flex flex-wrap gap-1">
+              {fixed.map((r) => (
+                <span
+                  key={r.id}
+                  className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground"
+                >
+                  {r.label}
+                </span>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Não são alterados por aqui (Morador vem do cadastro da unidade).
+            </p>
+          </div>
+        )}
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium">Perfis de acesso</legend>
+          {manageable.map((role) => {
+            const reason = reasonFor(role);
+            const hintId = `role-hint-${role.id}`;
+            return (
+              <div key={role.id}>
+                <label className="flex min-h-[44px] items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={roleIds.has(role.id)}
+                    onChange={() => onToggle(role)}
+                    aria-label={role.label}
+                    aria-describedby={reason ? hintId : undefined}
+                    disabled={pending.has(role.id) || lockedByAdmin || reason !== null}
+                  />
+                  <span>{role.label}</span>
+                  {role.maxHolders !== null && (
+                    <span className="text-xs text-muted-foreground">máx. {role.maxHolders}</span>
+                  )}
+                </label>
+                {reason && (
+                  <p id={hintId} className="-mt-1 mb-1 pl-8 text-xs text-muted-foreground">
+                    {reason}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
+        <Button type="button" variant="outline" className="min-h-[44px]" onClick={onBack}>
+          Voltar à lista
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AddUserForm({
+  isAdmin,
+  onDone,
+  onCancel,
+}: {
+  isAdmin: boolean;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
   const [creatable, setCreatable] = useState<AssignableRole[]>([]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -362,12 +464,13 @@ function AddUserForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
   useEffect(() => {
     getCreatableRoles()
       .then((rs) => {
-        setCreatable(rs);
+        // Gestor de Acessos só o admin concede (o backend também barra).
+        setCreatable(isAdmin ? rs : rs.filter((r) => r.name !== ACCESS_MANAGER_ROLE));
         const resident = rs.find((r) => r.name === 'RESIDENT');
         if (resident) setPicked(new Set([resident.id]));
       })
       .catch(() => toast.error('Erro ao carregar os perfis.'));
-  }, []);
+  }, [isAdmin]);
 
   const toggle = (id: number) =>
     setPicked((prev) => {

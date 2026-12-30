@@ -31,9 +31,19 @@ export async function listUsers(q: string, page = 0, size = 20) {
   return r.data as PageResult<UserAccessRow>;
 }
 
-export async function listAssignableRoles() {
+/**
+ * Role da tela de perfis. {@code assignable=false} (Síndico/admin, Morador) só aparece como
+ * leitura; {@code maxHolders} nulo = sem limite de titulares.
+ */
+export interface RoleOption extends AssignableRole {
+  maxHolders: number | null;
+  assignable: boolean;
+}
+
+/** Todas as roles (geríveis e fixas). */
+export async function listRoles() {
   const r = await api.get('/access/roles');
-  return r.data as AssignableRole[];
+  return r.data as RoleOption[];
 }
 
 export async function getUserRoleIds(userId: string) {

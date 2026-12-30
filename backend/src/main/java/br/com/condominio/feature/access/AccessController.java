@@ -3,6 +3,7 @@ package br.com.condominio.feature.access;
 import br.com.condominio.feature.access.dto.AssignableRoleView;
 import br.com.condominio.feature.access.dto.CreateUserRequest;
 import br.com.condominio.feature.access.dto.CreatedUserResponse;
+import br.com.condominio.feature.access.dto.RoleView;
 import br.com.condominio.feature.access.dto.UpdateUserRequest;
 import br.com.condominio.feature.access.dto.UserAccessRow;
 import br.com.condominio.feature.access.dto.UserDetail;
@@ -20,7 +21,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-/** Gestão de acessos. Toda a superfície exige {@code ROLE_ASSIGN} (hoje só do Síndico). */
+/**
+ * Gestão de acessos. Roles exigem {@code ROLE_ASSIGN} (admin ou Gestor de Acessos); dados do
+ * usuário exigem {@code USER_MANAGE}. A regra anti-escalada fica no {@link AccessService}.
+ */
 @RestController
 @RequestMapping("/api/access")
 @RequiredArgsConstructor
@@ -30,8 +34,8 @@ public class AccessController {
 
   @GetMapping("/roles")
   @PreAuthorize("hasAuthority('ROLE_ASSIGN')")
-  public List<AssignableRoleView> roles() {
-    return service.assignableRoles();
+  public List<RoleView> roles() {
+    return service.roles();
   }
 
   @GetMapping("/creatable-roles")

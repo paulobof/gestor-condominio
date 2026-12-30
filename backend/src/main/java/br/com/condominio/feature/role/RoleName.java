@@ -8,5 +8,7 @@ public enum RoleName {
   DOORMAN,
   MURAL_EDITOR,
   DOCUMENT_EDITOR,
-  COMPLAINT_MANAGER
+  COMPLAINT_MANAGER,
+  /** Gestor de Acessos: carrega ROLE_ASSIGN; só o admin concede ou remove (V48). */
+  ACCESS_MANAGER
 }

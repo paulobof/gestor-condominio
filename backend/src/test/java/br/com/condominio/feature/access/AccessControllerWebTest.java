@@ -17,6 +17,7 @@ import br.com.condominio.feature.access.dto.AssignableRoleView;
 import br.com.condominio.feature.access.dto.CreateUserRequest;
 import br.com.condominio.feature.access.dto.CreatedUserResponse;
 import br.com.condominio.feature.access.dto.RoleBadge;
+import br.com.condominio.feature.access.dto.RoleView;
 import br.com.condominio.feature.access.dto.UpdateUserRequest;
 import br.com.condominio.feature.access.dto.UserAccessRow;
 import br.com.condominio.feature.access.dto.UserDetail;
@@ -58,19 +59,26 @@ class AccessControllerWebTest {
 
   @Test
   void roles_withRoleAssign_returns200() throws Exception {
-    when(service.assignableRoles())
-        .thenReturn(List.of(new AssignableRoleView((short) 6, "MURAL_EDITOR", "Editor do Mural")));
+    when(service.roles())
+        .thenReturn(
+            List.of(
+                new RoleView((short) 2, "COUNCIL", "Conselheiro", (short) 3, true),
+                new RoleView((short) 4, "RESIDENT", "Morador", null, false)));
 
     mvc.perform(get("/api/access/roles").with(MockAuth.user(UID, ASSIGN)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].label").value("Editor do Mural"));
+        .andExpect(jsonPath("$[0].label").value("Conselheiro"))
+        .andExpect(jsonPath("$[0].maxHolders").value(3))
+        .andExpect(jsonPath("$[0].assignable").value(true))
+        .andExpect(jsonPath("$[1].name").value("RESIDENT"))
+        .andExpect(jsonPath("$[1].assignable").value(false));
   }
 
   @Test
   void roles_withoutRoleAssign_returns403() throws Exception {
     mvc.perform(get("/api/access/roles").with(MockAuth.user(UID)))
         .andExpect(status().isForbidden());
-    verify(service, never()).assignableRoles();
+    verify(service, never()).roles();
   }
 
   @Test
@@ -149,6 +157,40 @@ class AccessControllerWebTest {
                 .with(MockAuth.user(UID, ASSIGN)))
         .andExpect(status().isNoContent());
     verify(service).remove(eq(UID), eq(TARGET), eq((short) 6));
+  }
+
+  @Test
+  void assign_adminOnlyRule_returns403WithMessage() throws Exception {
+    doThrow(
+            new AccessException(
+                "ADMIN_ONLY",
+                "Somente o administrador pode conceder ou remover o perfil Gestor de Acessos."))
+        .when(service)
+        .assign(eq(UID), eq(TARGET), eq((short) 5));
+
+    mvc.perform(
+            post("/api/access/users/{id}/roles/{roleId}", TARGET, 5)
+                .with(MockAuth.user(UID, ASSIGN)))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ADMIN_ONLY"))
+        .andExpect(
+            jsonPath("$.message")
+                .value(
+                    "Somente o administrador pode conceder ou remover o perfil Gestor de Acessos."));
+  }
+
+  @Test
+  void remove_lastRole_returns409() throws Exception {
+    doThrow(new AccessException("LAST_ROLE", "O usuário precisa ter ao menos um perfil."))
+        .when(service)
+        .remove(eq(UID), eq(TARGET), eq((short) 6));
+
+    mvc.perform(
+            delete("/api/access/users/{id}/roles/{roleId}", TARGET, 6)
+                .with(MockAuth.user(UID, ASSIGN)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("LAST_ROLE"))
+        .andExpect(jsonPath("$.message").value("O usuário precisa ter ao menos um perfil."));
   }
 
   @Test

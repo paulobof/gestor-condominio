@@ -1,7 +1,9 @@
 package br.com.condominio.feature.auth;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +19,7 @@ import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
 import br.com.condominio.support.MockAuth;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -33,7 +36,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * 401 em credencial inválida, 403 em refresh sem cookie, e /me /logout exigindo autenticação.
  */
 @WebMvcTest(controllers = AuthController.class)
-@Import({SecurityConfig.class, JwtAuthenticationConverter.class})
+@Import({SecurityConfig.class, JwtAuthenticationConverter.class, RefreshCookieWriter.class})
 class AuthControllerWebTest {
 
   private static final UUID UID = UUID.randomUUID();
@@ -57,8 +60,8 @@ class AuthControllerWebTest {
 
   @Test
   void login_returns200_withAccessToken_andSetsRefreshCookie() throws Exception {
-    when(authService.login("paulo@test.com", "senha123"))
-        .thenReturn(new AuthService.LoginResult("acc-123", "ref-456", userView()));
+    when(authService.login("paulo@test.com", "senha123", false))
+        .thenReturn(new AuthService.LoginResult("acc-123", "ref-456", null, userView()));
 
     mvc.perform(
             post("/api/auth/login")
@@ -69,7 +72,26 @@ class AuthControllerWebTest {
         .andExpect(jsonPath("$.user.email").value("paulo@test.com"))
         .andExpect(header().string("Set-Cookie", containsString("refresh_token=ref-456")))
         .andExpect(header().string("Set-Cookie", containsString("HttpOnly")))
-        .andExpect(header().string("Set-Cookie", containsString("SameSite=Strict")));
+        .andExpect(header().string("Set-Cookie", containsString("SameSite=Strict")))
+        // Sem "Permanecer conectado": cookie de sessão, some ao fechar o navegador.
+        .andExpect(header().string("Set-Cookie", not(containsString("Max-Age"))))
+        .andExpect(header().string("Set-Cookie", not(containsString("Expires"))));
+  }
+
+  @Test
+  void login_rememberMe_setsPersistentCookie() throws Exception {
+    when(authService.login("paulo@test.com", "senha123", true))
+        .thenReturn(
+            new AuthService.LoginResult("acc-123", "ref-456", Duration.ofDays(30), userView()));
+
+    mvc.perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"email\":\"paulo@test.com\",\"password\":\"senha123\",\"rememberMe\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Set-Cookie", containsString("Max-Age=2592000")))
+        .andExpect(header().string("Set-Cookie", containsString("Path=/api/auth")));
   }
 
   @Test
@@ -80,12 +102,13 @@ class AuthControllerWebTest {
                 .content("{\"email\":\"\",\"password\":\"\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
-    verify(authService, never()).login(any(), any());
+    verify(authService, never()).login(any(), any(), anyBoolean());
   }
 
   @Test
   void login_badCredentials_returns401() throws Exception {
-    when(authService.login(any(), any())).thenThrow(new BadCredentialsException("nope"));
+    when(authService.login(any(), any(), anyBoolean()))
+        .thenThrow(new BadCredentialsException("nope"));
 
     mvc.perform(
             post("/api/auth/login")
@@ -104,12 +127,14 @@ class AuthControllerWebTest {
   @Test
   void refresh_withCookie_returns200_andRotatesCookie() throws Exception {
     when(authService.refresh("ref-old"))
-        .thenReturn(new AuthService.LoginResult("acc-new", "ref-new", userView()));
+        .thenReturn(
+            new AuthService.LoginResult("acc-new", "ref-new", Duration.ofDays(30), userView()));
 
     mvc.perform(post("/api/auth/refresh").cookie(new Cookie("refresh_token", "ref-old")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accessToken").value("acc-new"))
-        .andExpect(header().string("Set-Cookie", containsString("refresh_token=ref-new")));
+        .andExpect(header().string("Set-Cookie", containsString("refresh_token=ref-new")))
+        .andExpect(header().string("Set-Cookie", containsString("Max-Age=2592000")));
   }
 
   @Test

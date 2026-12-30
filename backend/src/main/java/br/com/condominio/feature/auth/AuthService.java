@@ -10,6 +10,7 @@ import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.feature.user.UserStatus;
 import br.com.condominio.shared.security.JwtService;
 import jakarta.transaction.Transactional;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -33,7 +34,7 @@ public class AuthService {
   private final PermissionResolver permissionResolver;
 
   @Transactional
-  public LoginResult login(String email, String password) {
+  public LoginResult login(String email, String password, boolean rememberMe) {
     UserEmail userEmail = emailRepo.findActiveByEmailIgnoreCase(email).orElse(null);
     if (userEmail == null) {
       log.info("Login failure for email (not found)");
@@ -58,14 +59,19 @@ public class AuthService {
     }
     attemptTracker.recordSuccess(user.getId());
     user.recordLogin(Instant.now());
-    RefreshTokenService.IssuedToken issued = refreshTokenService.issueNew(user.getId());
+    RefreshTokenService.IssuedToken issued = refreshTokenService.issueNew(user.getId(), rememberMe);
     return buildLoginResult(user, userEmail, issued);
   }
 
   @Transactional
   public LoginResult refresh(String rawRefreshToken) {
     RefreshTokenService.IssuedToken rotated = refreshTokenService.rotate(rawRefreshToken);
-    User user = userRepo.findById(rotated.userId()).orElseThrow();
+    // Conta removida ou desativada não renova, ainda que o refresh token esteja válido.
+    User user =
+        userRepo
+            .findById(rotated.userId())
+            .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+            .orElseThrow(() -> new SecurityException("User not active"));
     user.recordLogin(Instant.now());
     UserEmail primary = primaryEmail(user.getId());
     return buildLoginResult(user, primary, rotated);
@@ -103,7 +109,12 @@ public class AuthService {
         permissionResolver.effectivePermissions(user.getId()).stream().toList();
     String accessToken =
         jwtService.signAccessToken(
-            user.getId(), roles, authorities, user.getUnitId(), user.isUnitMaster());
+            user.getId(),
+            roles,
+            authorities,
+            user.getUnitId(),
+            user.isUnitMaster(),
+            issued.sessionId());
     AuthenticatedUserView view =
         new AuthenticatedUserView(
             user.getId(),
@@ -115,7 +126,7 @@ public class AuthService {
             roles,
             authorities,
             user.isMustChangePassword());
-    return new LoginResult(accessToken, issued.rawToken(), view);
+    return new LoginResult(accessToken, issued.rawToken(), issued.cookieMaxAge(), view);
   }
 
   private UserEmail primaryEmail(UUID userId) {
@@ -125,5 +136,12 @@ public class AuthService {
         .orElseThrow(() -> new IllegalStateException("No primary email for userId=" + userId));
   }
 
-  public record LoginResult(String accessToken, String refreshToken, AuthenticatedUserView user) {}
+  /**
+   * @param refreshCookieMaxAge validade do cookie; {@code null} = cookie de sessão
+   */
+  public record LoginResult(
+      String accessToken,
+      String refreshToken,
+      Duration refreshCookieMaxAge,
+      AuthenticatedUserView user) {}
 }

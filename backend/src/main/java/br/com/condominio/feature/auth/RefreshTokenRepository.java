@@ -27,7 +27,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
       nativeQuery = true)
   int revokeFamily(@Param("family") UUID family, @Param("reason") String reason);
 
-  /** Revoga todos os refresh tokens ativos do usuário. Usado após troca de senha por reset. */
+  /** Revoga todos os refresh tokens ativos do usuário (logout, reset de senha, remoção). */
   @Modifying
   @Query(
       value =
@@ -35,4 +35,16 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
               + "WHERE user_id = :userId AND revoked = false",
       nativeQuery = true)
   int revokeAllByUserId(@Param("userId") UUID userId, @Param("reason") String reason);
+
+  /** Revoga as demais sessões do usuário, mantendo a família informada (a sessão em uso). */
+  @Modifying
+  @Query(
+      value =
+          "UPDATE refresh_token SET revoked = true, revoked_at = now(), revoked_reason = :reason "
+              + "WHERE user_id = :userId AND token_family <> :keepFamily AND revoked = false",
+      nativeQuery = true)
+  int revokeOthersByUserId(
+      @Param("userId") UUID userId,
+      @Param("keepFamily") UUID keepFamily,
+      @Param("reason") String reason);
 }

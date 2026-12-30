@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 
 class JwtServiceTest {
 
+  private static final UUID SESSION = UUID.randomUUID();
+
   private JwtService jwt;
   private UUID userId;
 
@@ -30,18 +32,19 @@ class JwtServiceTest {
   @Test
   void signsAndParsesAccessToken() {
     String token =
-        jwt.signAccessToken(userId, List.of("RESIDENT"), List.of("USER_VIEW"), null, true);
+        jwt.signAccessToken(userId, List.of("RESIDENT"), List.of("USER_VIEW"), null, true, SESSION);
     JwtService.ParsedAccessToken p = jwt.parseAccessToken(token);
     assertThat(p.userId()).isEqualTo(userId);
     assertThat(p.roles()).containsExactly("RESIDENT");
     assertThat(p.authorities()).containsExactly("USER_VIEW");
     assertThat(p.isUnitMaster()).isTrue();
     assertThat(p.unitId()).isNull();
+    assertThat(p.sessionId()).isEqualTo(SESSION);
   }
 
   @Test
   void rejectsTokenWithWrongIssuer() {
-    String token = jwt.signAccessToken(userId, List.of(), List.of(), null, false);
+    String token = jwt.signAccessToken(userId, List.of(), List.of(), null, false, null);
     JwtProperties other = new JwtProperties();
     other.setIssuer("other");
     other.setAudience("gestor-condominio-web");
@@ -62,7 +65,7 @@ class JwtServiceTest {
     props.setActiveKid("v1");
     props.setKeys(List.of("v1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="));
     JwtService shortLived = new JwtService(props);
-    String token = shortLived.signAccessToken(userId, List.of(), List.of(), null, false);
+    String token = shortLived.signAccessToken(userId, List.of(), List.of(), null, false, null);
     Thread.sleep(120);
     assertThatThrownBy(() -> shortLived.parseAccessToken(token))
         .isInstanceOf(io.jsonwebtoken.ExpiredJwtException.class);
@@ -70,7 +73,7 @@ class JwtServiceTest {
 
   @Test
   void supportsKeyRotationParsesWithAnyConfiguredKey() {
-    String tokenV1 = jwt.signAccessToken(userId, List.of(), List.of(), null, false);
+    String tokenV1 = jwt.signAccessToken(userId, List.of(), List.of(), null, false, null);
     JwtProperties propsWithBoth = new JwtProperties();
     propsWithBoth.setIssuer("gestor-condominio");
     propsWithBoth.setAudience("gestor-condominio-web");

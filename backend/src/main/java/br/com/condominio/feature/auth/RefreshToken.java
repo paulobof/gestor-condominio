@@ -35,6 +35,13 @@ public class RefreshToken {
   @Column(name = "expires_at", nullable = false)
   private Instant expiresAt;
 
+  /**
+   * Escolha "Permanecer conectado". {@code null} = sessão aberta antes do recurso existir, que
+   * segue com a validade antiga.
+   */
+  @Column(name = "remember_me", updatable = false)
+  private Boolean rememberMe;
+
   @Column(name = "revoked", nullable = false)
   private boolean revoked;
 
@@ -58,12 +65,14 @@ public class RefreshToken {
   @Column(name = "deleted_at")
   private Instant deletedAt;
 
-  public static RefreshToken create(UUID userId, String tokenHash, UUID family, Instant expiresAt) {
+  public static RefreshToken create(
+      UUID userId, String tokenHash, UUID family, Instant expiresAt, Boolean rememberMe) {
     RefreshToken t = new RefreshToken();
     t.userId = userId;
     t.tokenHash = tokenHash;
     t.tokenFamily = family;
     t.expiresAt = expiresAt;
+    t.rememberMe = rememberMe;
     t.revoked = false;
     return t;
   }

@@ -48,7 +48,8 @@ public class JwtService {
       List<String> roles,
       List<String> authorities,
       UUID unitId,
-      boolean isUnitMaster) {
+      boolean isUnitMaster,
+      UUID sessionId) {
     Instant now = Instant.now();
     return Jwts.builder()
         .header()
@@ -66,6 +67,7 @@ public class JwtService {
         .claim("authorities", authorities)
         .claim("unitId", unitId == null ? null : unitId.toString())
         .claim("isUnitMaster", isUnitMaster)
+        .claim("sid", sessionId == null ? null : sessionId.toString())
         .signWith(activeKey)
         .compact();
   }
@@ -90,7 +92,8 @@ public class JwtService {
         listClaim(c, "roles"),
         listClaim(c, "authorities"),
         c.get("unitId") == null ? null : UUID.fromString(c.get("unitId", String.class)),
-        Boolean.TRUE.equals(c.get("isUnitMaster", Boolean.class)));
+        Boolean.TRUE.equals(c.get("isUnitMaster", Boolean.class)),
+        c.get("sid") == null ? null : UUID.fromString(c.get("sid", String.class)));
   }
 
   private List<String> listClaim(Claims c, String name) {
@@ -104,5 +107,6 @@ public class JwtService {
       List<String> roles,
       List<String> authorities,
       UUID unitId,
-      boolean isUnitMaster) {}
+      boolean isUnitMaster,
+      UUID sessionId) {}
 }

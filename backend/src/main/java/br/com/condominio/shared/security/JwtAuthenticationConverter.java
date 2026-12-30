@@ -42,7 +42,8 @@ public class JwtAuthenticationConverter extends OncePerRequestFilter {
                 parsed.roles(),
                 parsed.authorities(),
                 parsed.unitId(),
-                parsed.isUnitMaster());
+                parsed.isUnitMaster(),
+                parsed.sessionId());
         UsernamePasswordAuthenticationToken auth =
             new UsernamePasswordAuthenticationToken(principal, null, authorities);
         SecurityContextHolder.getContext().setAuthentication(auth);

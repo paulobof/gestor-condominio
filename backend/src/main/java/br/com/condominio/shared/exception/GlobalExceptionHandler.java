@@ -89,7 +89,7 @@ public class GlobalExceptionHandler {
           case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
           case "FORBIDDEN", "NO_UNIT" -> HttpStatus.FORBIDDEN;
           case "INVALID_STATE", "DUPLICATE_NAME", "BATCH_STALE" -> HttpStatus.CONFLICT;
-          case "CATALOG_INVALID" -> HttpStatus.UNPROCESSABLE_ENTITY;
+          case "CATALOG_INVALID", "NO_SYNDIC_CONTACT" -> HttpStatus.UNPROCESSABLE_ENTITY;
           case "DAILY_LIMIT" -> HttpStatus.TOO_MANY_REQUESTS;
           default -> HttpStatus.BAD_REQUEST;
         };

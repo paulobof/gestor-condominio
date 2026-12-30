@@ -34,6 +34,16 @@ public class FrontendLinks {
     return base + "/reclamacoes/" + id;
   }
 
+  /** Lista da gestão de reclamações. */
+  public String adminComplaints() {
+    return base + "/admin/reclamacoes";
+  }
+
+  /** Tela da síndica (só encaminhadas). */
+  public String syndicComplaints() {
+    return base + "/sindica/reclamacoes";
+  }
+
   /** Reclamação na tela de gestão. */
   public String adminComplaint(UUID id) {
     return base + "/admin/reclamacoes/" + id;

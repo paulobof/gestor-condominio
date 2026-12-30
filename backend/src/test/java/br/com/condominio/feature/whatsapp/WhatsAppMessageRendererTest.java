@@ -223,4 +223,38 @@ class WhatsAppMessageRendererTest {
                 + "\n\nSe o problema continuar, você pode reabrir a reclamação pelo app:"
                 + " https://app/r/x");
   }
+
+  @Test
+  void syndicCharge_withLink_andWithout() {
+    String items =
+        "• #12 · Manutenção / Pintura · Torre 2\n• #15 · Limpeza / Hall · Térreo · prazo 10/01/2027";
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_SYNDIC_CHARGE,
+                Map.of("items", items, "link", "https://app/sindica/reclamacoes")))
+        .isEqualTo(
+            "Olá! 🔔\n\nA gestão do condomínio lembra que estas reclamações aguardam o seu"
+                + " retorno:\n\n"
+                + items
+                + "\n\nResponda pelo app: https://app/sindica/reclamacoes");
+    assertThat(renderer.render(WhatsAppTemplate.COMPLAINT_SYNDIC_CHARGE, Map.of("items", items)))
+        .endsWith(items + "\n\nPor favor, responda à gestão por aqui.");
+  }
+
+  @Test
+  void syndicOverdue_andBatch() {
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_SYNDIC_OVERDUE, Map.of("items", "• #1 · A / B · C")))
+        .isEqualTo(
+            "Olá! ⏰\n\nEstas reclamações estão com o prazo vencido e ainda não foram"
+                + " resolvidas:\n\n• #1 · A / B · C\n\nPor favor, responda à gestão por aqui.");
+    assertThat(renderer.render(WhatsAppTemplate.COMPLAINT_SYNDIC_BATCH, Map.of("text", "LOTE")))
+        .isEqualTo("LOTE");
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_SYNDIC_BATCH,
+                Map.of("text", "LOTE", "link", "https://x")))
+        .isEqualTo("LOTE\n\nResponda pelo app: https://x");
+  }
 }

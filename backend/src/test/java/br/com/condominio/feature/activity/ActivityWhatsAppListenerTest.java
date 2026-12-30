@@ -102,4 +102,18 @@ class ActivityWhatsAppListenerTest {
         listener.buildText(new ActivityEvent(ActivityAction.DELETED, "Aviso", null, null));
     assertThat(text).startsWith("🗑️ [HML] Excluído · Aviso");
   }
+
+  @Test
+  void buildText_alert_hasClockIcon() {
+    String text =
+        listener.buildText(
+            new ActivityEvent(
+                ActivityAction.ALERT,
+                "Reclamações com prazo vencido",
+                "#12, #15",
+                null,
+                "https://l"));
+    assertThat(text)
+        .isEqualTo("⏰ [HML] Alerta · Reclamações com prazo vencido: '#12, #15'\nhttps://l");
+  }
 }

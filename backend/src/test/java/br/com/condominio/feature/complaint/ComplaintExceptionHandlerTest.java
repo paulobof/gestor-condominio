@@ -22,7 +22,8 @@ class ComplaintExceptionHandlerTest {
     "INVALID_INPUT,400",
     "DUE_DATE_PAST,400",
     "PHOTO_LIMIT,400",
-    "DAILY_LIMIT,429"
+    "DAILY_LIMIT,429",
+    "NO_SYNDIC_CONTACT,422"
   })
   void mapsCodeToStatus(String code, int expected) {
     var response = handler.handleComplaint(new ComplaintException(code, "msg"));

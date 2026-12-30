@@ -21,6 +21,9 @@ class FrontendLinksTest {
     assertThat(links.complaint(id)).isEqualTo("https://app.exemplo.com.br/reclamacoes/" + id);
     assertThat(links.adminComplaint(id))
         .isEqualTo("https://app.exemplo.com.br/admin/reclamacoes/" + id);
+    assertThat(links.adminComplaints()).isEqualTo("https://app.exemplo.com.br/admin/reclamacoes");
+    assertThat(links.syndicComplaints())
+        .isEqualTo("https://app.exemplo.com.br/sindica/reclamacoes");
   }
 
   @Test

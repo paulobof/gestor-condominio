@@ -76,12 +76,14 @@ public class ActivityWhatsAppListener {
           case CREATED -> "🟢";
           case UPDATED -> "✏️";
           case DELETED -> "🗑️";
+          case ALERT -> "⏰";
         };
     String act =
         switch (e.action()) {
           case CREATED -> "Criado";
           case UPDATED -> "Editado";
           case DELETED -> "Excluído";
+          case ALERT -> "Alerta";
         };
     StringBuilder sb = new StringBuilder();
     sb.append(icon)

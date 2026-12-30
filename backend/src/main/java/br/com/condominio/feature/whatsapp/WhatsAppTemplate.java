@@ -42,5 +42,11 @@ public enum WhatsAppTemplate {
   /** Reclamação recusada na triagem. Espera: {@code {greetingName?, code, reason, link}}. */
   COMPLAINT_REJECTED,
   /** Reclamação reprovada pela síndica. Espera: {@code {greetingName?, code, reason, link}}. */
-  COMPLAINT_DISAPPROVED
+  COMPLAINT_DISAPPROVED,
+  /** Lote de reclamações enviado à síndica. Espera: {@code {text, link?}}. */
+  COMPLAINT_SYNDIC_BATCH,
+  /** Cobrança à síndica. Espera: {@code {items, link?}} ({@code items}: linhas já montadas). */
+  COMPLAINT_SYNDIC_CHARGE,
+  /** Prazo vencido, aviso diário à síndica. Espera: {@code {items, link?}}. */
+  COMPLAINT_SYNDIC_OVERDUE
 }

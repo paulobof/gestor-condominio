@@ -138,6 +138,17 @@ public class WhatsAppMessageRenderer {
               + req(d, "reason", template)
               + "\n\nSe o problema continuar, você pode reabrir a reclamação pelo app: "
               + req(d, "link", template);
+      case COMPLAINT_SYNDIC_BATCH -> req(d, "text", template) + syndicTail(d, false);
+      case COMPLAINT_SYNDIC_CHARGE ->
+          "Olá! 🔔\n\n"
+              + "A gestão do condomínio lembra que estas reclamações aguardam o seu retorno:\n\n"
+              + req(d, "items", template)
+              + syndicTail(d, true);
+      case COMPLAINT_SYNDIC_OVERDUE ->
+          "Olá! ⏰\n\n"
+              + "Estas reclamações estão com o prazo vencido e ainda não foram resolvidas:\n\n"
+              + req(d, "items", template)
+              + syndicTail(d, true);
     };
   }
 
@@ -149,6 +160,13 @@ public class WhatsAppMessageRenderer {
   }
 
   /** Trecho opcional: {@code prefix + valor}, ou vazio quando o campo falta ou está em branco. */
+  /** Fim das mensagens à síndica: link da tela dela, se usa o app; senão pede retorno por aqui. */
+  private static String syndicTail(Map<String, Object> d, boolean askReplyWithoutLink) {
+    String link = optional(d, "link", "");
+    if (!link.isEmpty()) return "\n\nResponda pelo app: " + link;
+    return askReplyWithoutLink ? "\n\nPor favor, responda à gestão por aqui." : "";
+  }
+
   private static String optional(Map<String, Object> data, String key, String prefix) {
     Object v = data.get(key);
     String s = v == null ? "" : String.valueOf(v).strip();

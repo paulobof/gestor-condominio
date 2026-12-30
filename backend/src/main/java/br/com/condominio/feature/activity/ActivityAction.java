@@ -4,5 +4,7 @@ package br.com.condominio.feature.activity;
 public enum ActivityAction {
   CREATED,
   UPDATED,
-  DELETED
+  DELETED,
+  /** Alerta operacional (ex.: reclamações com prazo vencido), sem autor. */
+  ALERT
 }

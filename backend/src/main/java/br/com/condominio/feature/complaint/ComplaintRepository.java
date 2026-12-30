@@ -16,6 +16,9 @@ public interface ComplaintRepository
 
   List<Complaint> findByAuthorUnitIdOrderByCreatedAtDesc(UUID authorUnitId);
 
+  List<Complaint> findByStatusAndDueDateBeforeOrderByDueDateAsc(
+      ComplaintStatus status, java.time.LocalDate date);
+
   /**
    * SELECT ... FOR UPDATE na reclamação: serializa quem mexe nas fotos dela (limite de 3 fotos sob
    * uploads paralelos; cancelamento x foto chegando). Exige transação ativa.

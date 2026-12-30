@@ -77,7 +77,9 @@ describe('LoginPromptProvider', () => {
     await user.type(screen.getByLabelText('Senha'), 'Senha@1234');
     await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
-    await waitFor(() => expect(login).toHaveBeenCalledWith('maria@example.com', 'Senha@1234'));
+    await waitFor(() =>
+      expect(login).toHaveBeenCalledWith('maria@example.com', 'Senha@1234', false)
+    );
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/avisos'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });

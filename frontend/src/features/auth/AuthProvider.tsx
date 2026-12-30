@@ -8,7 +8,8 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 interface AuthState {
   status: AuthStatus;
   user: AuthenticatedUserView | null;
-  login: (email: string, password: string) => Promise<void>;
+  /** `rememberMe` = "Permanecer conectado": quem impõe a validade é o servidor. */
+  login: (email: string, password: string, rememberMe: boolean) => Promise<void>;
   logout: () => Promise<void>;
   /**
    * Recarrega o usuário logado (/auth/me) — ex.: após editar "Meu cadastro", para a saudação
@@ -56,8 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const r = await authApi.login(email, password);
+  const login = useCallback(async (email: string, password: string, rememberMe: boolean) => {
+    const r = await authApi.login(email, password, rememberMe);
     setAccessToken(r.accessToken);
     setUser(r.user);
     setStatus('authenticated');

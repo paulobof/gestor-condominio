@@ -84,7 +84,9 @@ describe('RegisterMasterPage', () => {
     await user.type(screen.getByLabelText('Confirmar senha'), 'Senha@1234');
     await user.click(screen.getByRole('button', { name: /criar minha conta/i }));
 
-    await waitFor(() => expect(login).toHaveBeenCalledWith('maria@example.com', 'Senha@1234'));
+    await waitFor(() =>
+      expect(login).toHaveBeenCalledWith('maria@example.com', 'Senha@1234', false)
+    );
     expect(navigate).toHaveBeenCalledWith('/', { replace: true });
   });
 

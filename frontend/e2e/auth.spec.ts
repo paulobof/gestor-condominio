@@ -75,4 +75,42 @@ test.describe('Autenticação', () => {
     await expect(page.getByText(/inválidos|não ativo/i)).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
   });
+
+  test('"Permanecer conectado" vem desmarcado e a escolha vai no login (página)', async ({
+    page,
+    mock,
+  }) => {
+    mock.user(null);
+    mock.loginAs({});
+    await page.goto('/login');
+
+    const remember = page.getByRole('checkbox', { name: 'Permanecer conectado' });
+    await expect(remember).not.toBeChecked();
+    await remember.check();
+    await page.getByLabel('E-mail', { exact: true }).fill('sindico@example.com');
+    await page.getByLabel('Senha', { exact: true }).fill('senha-correta');
+    const request = page.waitForRequest('**/api/auth/login');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+
+    expect((await request).postDataJSON()).toMatchObject({ rememberMe: true });
+  });
+
+  test('popup de login também oferece "Permanecer conectado"', async ({ page, mock }) => {
+    mock.user(null);
+    mock.loginAs({});
+    await page.goto('/indicacoes');
+    await page
+      .getByRole('button', { name: /entrar/i })
+      .first()
+      .click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('checkbox', { name: 'Permanecer conectado' })).not.toBeChecked();
+    await dialog.getByLabel('E-mail', { exact: true }).fill('sindico@example.com');
+    await dialog.getByLabel('Senha', { exact: true }).fill('senha-correta');
+    const request = page.waitForRequest('**/api/auth/login');
+    await dialog.getByRole('button', { name: 'Entrar', exact: true }).click();
+
+    expect((await request).postDataJSON()).toMatchObject({ rememberMe: false });
+  });
 });

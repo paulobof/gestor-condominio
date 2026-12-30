@@ -69,7 +69,7 @@ export function RegisterMasterPage() {
 
       if (resp?.status === 'ACTIVE') {
         // Unidade sem responsável: entra direto, sem passar pela tela de login.
-        await login(email, password);
+        await login(email, password, false);
         toast.success('Conta criada! Bem-vindo.');
         navigate('/', { replace: true });
         return;

@@ -13,6 +13,7 @@ import { useAuth } from '@/features/auth/useAuth';
 const schema = z.object({
   email: z.string().min(1, 'Informe seu e-mail').email('E-mail inválido'),
   password: z.string().min(1, 'Informe sua senha'),
+  rememberMe: z.boolean(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -30,12 +31,12 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { rememberMe: false } });
 
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
     try {
-      await login(data.email, data.password);
+      await login(data.email, data.password, data.rememberMe);
       onSuccess();
     } catch {
       toast.error('E-mail ou senha inválidos, ou cadastro não ativo.');
@@ -75,7 +76,22 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           </p>
         )}
       </div>
-      <Button type="submit" disabled={submitting} className="w-full">
+      <div>
+        <label htmlFor="rememberMe" className="flex min-h-11 cursor-pointer items-center gap-3">
+          <input
+            id="rememberMe"
+            type="checkbox"
+            className="h-5 w-5 shrink-0 accent-primary"
+            aria-describedby="rememberMe-hint"
+            {...register('rememberMe')}
+          />
+          <span className="text-sm">Permanecer conectado</span>
+        </label>
+        <p id="rememberMe-hint" className="text-xs text-muted-foreground">
+          Marque só no seu próprio aparelho.
+        </p>
+      </div>
+      <Button type="submit" disabled={submitting} className="min-h-11 w-full">
         {submitting ? 'Entrando...' : 'Entrar'}
       </Button>
       <div className="space-y-1 text-center text-sm">

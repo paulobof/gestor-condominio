@@ -111,11 +111,16 @@ class ComplaintTest {
   }
 
   @Test
-  void cancelByAuthor_onlyWhenOpen() {
+  void cancelByAuthor_untilForwarded() {
     open().cancelByAuthor(author);
-    assertThatThrownBy(() -> inStatus(ComplaintStatus.READY).cancelByAuthor(author))
+    inStatus(ComplaintStatus.IN_REVIEW).cancelByAuthor(author);
+    inStatus(ComplaintStatus.READY).cancelByAuthor(author);
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.FORWARDED).cancelByAuthor(author))
         .extracting("code")
         .isEqualTo("INVALID_STATE");
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.READY).cancelByAuthor(admin))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
   }
 
   @Test
@@ -300,5 +305,123 @@ class ComplaintTest {
                     .updateSyndicResponse(admin, "x".repeat(2001), now))
         .extracting("code")
         .isEqualTo("INVALID_INPUT");
+  }
+
+  // --- fase 2 -------------------------------------------------------------------------------
+
+  @Test
+  void disapprove_fromForwarded_withReason_isTerminal() {
+    Complaint c = inStatus(ComplaintStatus.FORWARDED);
+    c.disapprove(admin, "  Fora da alçada do condomínio ", true);
+    assertThat(c.getStatus()).isEqualTo(ComplaintStatus.DISAPPROVED);
+    assertThat(c.getDisapprovalReason()).isEqualTo("Fora da alçada do condomínio");
+    ComplaintChange ch = c.drainChanges().get(0);
+    assertThat(ch.kind()).isEqualTo(ComplaintEventKind.STATUS_CHANGED);
+    assertThat(ch.toValue()).isEqualTo("DISAPPROVED");
+    assertThat(ch.onBehalfOfSyndic()).isTrue();
+  }
+
+  @Test
+  void disapprove_requiresReasonAndForwarded() {
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.FORWARDED).disapprove(admin, " ", false))
+        .extracting("code")
+        .isEqualTo("INVALID_INPUT");
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.READY).disapprove(admin, "x", false))
+        .extracting("code")
+        .isEqualTo("INVALID_STATE");
+  }
+
+  @Test
+  void syndicActions_recordWhoRegistered() {
+    Complaint c = inStatus(ComplaintStatus.FORWARDED);
+    c.setDueDate(admin, today.plusDays(3), today, true);
+    c.updateSyndicResponse(author, "Vamos pintar", now, false);
+    c.resolve(admin, null, now, true);
+    var changes = c.drainChanges();
+    assertThat(changes)
+        .extracting(ComplaintChange::onBehalfOfSyndic)
+        .containsExactly(true, false, true);
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ComplaintStatus.class,
+      names = {"RESOLVED", "DISAPPROVED", "REJECTED"})
+  void reopen_byAuthor_fromFinalStatuses_goesBackToOpen(ComplaintStatus from) {
+    Complaint c = inStatus(from);
+    ReflectionTestUtils.setField(c, "dueDate", today);
+    ReflectionTestUtils.setField(c, "resolutionNote", "nota");
+    ReflectionTestUtils.setField(c, "ratingScore", (short) 2);
+    c.reopen(author, "  Voltou a vazar  ");
+    assertThat(c.getStatus()).isEqualTo(ComplaintStatus.OPEN);
+    assertThat(c.getReopenReason()).isEqualTo("Voltou a vazar");
+    assertThat(c.getDueDate()).isNull();
+    assertThat(c.getResolutionNote()).isNull();
+    assertThat(c.getRatingScore()).isNull();
+    ComplaintChange ch = c.drainChanges().get(0);
+    assertThat(ch.kind()).isEqualTo(ComplaintEventKind.REOPENED);
+    assertThat(ch.fromValue()).isEqualTo(from.name());
+    assertThat(ch.toValue()).isEqualTo("OPEN");
+  }
+
+  @Test
+  void reopen_rules() {
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.RESOLVED).reopen(admin, "x"))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.FORWARDED).reopen(author, "x"))
+        .extracting("code")
+        .isEqualTo("INVALID_STATE");
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.RESOLVED).reopen(author, ""))
+        .extracting("code")
+        .isEqualTo("INVALID_INPUT");
+  }
+
+  @Test
+  void rate_byAuthorAfterResolved_isEditable() {
+    Complaint c = inStatus(ComplaintStatus.RESOLVED);
+    c.rate(author, 4, " Rápido ", now);
+    c.rate(author, 5, null, now);
+    assertThat(c.getRatingScore()).isEqualTo((short) 5);
+    assertThat(c.getRatingComment()).isNull();
+    assertThat(c.getRatedAt()).isEqualTo(now);
+    assertThat(c.drainChanges())
+        .extracting(ComplaintChange::kind)
+        .containsOnly(ComplaintEventKind.RATED);
+  }
+
+  @Test
+  void rate_rules() {
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.FORWARDED).rate(author, 3, null, now))
+        .extracting("code")
+        .isEqualTo("INVALID_STATE");
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.RESOLVED).rate(author, 6, null, now))
+        .extracting("code")
+        .isEqualTo("INVALID_INPUT");
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.RESOLVED).rate(admin, 3, null, now))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void charge_onlyForwarded_recordsEventAndDate() {
+    Complaint c = inStatus(ComplaintStatus.FORWARDED);
+    c.charge(admin, now);
+    assertThat(c.getLastChargedAt()).isEqualTo(now);
+    assertThat(c.drainChanges())
+        .extracting(ComplaintChange::kind)
+        .containsExactly(ComplaintEventKind.CHARGED);
+    assertThatThrownBy(() -> inStatus(ComplaintStatus.RESOLVED).charge(admin, now))
+        .extracting("code")
+        .isEqualTo("INVALID_STATE");
+  }
+
+  @Test
+  void visibility_sameUnitResidentsSeeEachOther_otherUnitDoesNot() {
+    UUID neighbor = UUID.randomUUID();
+    Complaint c = inStatus(ComplaintStatus.IN_REVIEW);
+    assertThat(c.isVisibleTo(neighbor, unit, false, false)).isTrue();
+    assertThat(c.isVisibleTo(neighbor, UUID.randomUUID(), false, true)).isFalse();
+    assertThat(c.isSameUnit(unit)).isTrue();
   }
 }

@@ -74,6 +74,7 @@ public class ComplaintAuthorWhatsAppListener {
       case DUE_DATE_SET -> WhatsAppTemplate.COMPLAINT_DUE_DATE;
       case RESOLVED -> WhatsAppTemplate.COMPLAINT_RESOLVED;
       case REJECTED -> WhatsAppTemplate.COMPLAINT_REJECTED;
+      case DISAPPROVED -> WhatsAppTemplate.COMPLAINT_DISAPPROVED;
     };
   }
 
@@ -84,7 +85,7 @@ public class ComplaintAuthorWhatsAppListener {
     data.put("link", links.complaint(n.complaintId()));
     switch (n.kind()) {
       case DUE_DATE_SET -> data.put("dueDate", LocalDate.parse(n.detail()).format(BR_DATE));
-      case REJECTED -> data.put("reason", n.detail());
+      case REJECTED, DISAPPROVED -> data.put("reason", n.detail());
       case RESOLVED -> {
         if (!isBlank(n.detail())) data.put("note", n.detail());
       }

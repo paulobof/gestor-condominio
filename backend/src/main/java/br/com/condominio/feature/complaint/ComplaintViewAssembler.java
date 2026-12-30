@@ -18,6 +18,7 @@ public class ComplaintViewAssembler {
   private final ComplaintCatalogService catalog;
   private final ComplaintPhotoRepository photos;
 
+  /** {@code viewerId} nulo = gestão/síndica (vê a avaliação; nunca é "minha"). */
   public ComplaintView toView(Complaint c, UUID viewerId) {
     return toViews(List.of(c), viewerId).get(0);
   }
@@ -42,7 +43,8 @@ public class ComplaintViewAssembler {
                     c,
                     idx,
                     photosById.getOrDefault(c.getId(), List.of()),
-                    c.isAuthor(viewerId) && c.getStatus() == ComplaintStatus.OPEN))
+                    viewerId != null && c.isAuthor(viewerId),
+                    viewerId == null || c.isAuthor(viewerId)))
         .toList();
   }
 

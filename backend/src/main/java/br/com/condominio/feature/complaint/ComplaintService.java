@@ -86,6 +86,40 @@ public class ComplaintService {
     return views.toViews(repo.findByAuthorUserIdOrderByCreatedAtDesc(userId), userId);
   }
 
+  /** "Da minha unidade": reclamações de todos os moradores da unidade, qualquer status. */
+  @Transactional(readOnly = true)
+  public List<ComplaintView> unit(UUID userId, UUID unitId) {
+    if (unitId == null) {
+      throw new ComplaintException("NO_UNIT", "Só moradores com unidade veem as da unidade.");
+    }
+    return views.toViews(repo.findByAuthorUnitIdOrderByCreatedAtDesc(unitId), userId);
+  }
+
+  /** Só o autor reabre (resolvida, reprovada ou recusada); volta para a triagem. */
+  @Transactional
+  public ComplaintView reopen(UUID id, UUID userId, String reason) {
+    Complaint c = load(id);
+    c.reopen(userId, reason);
+    events.flush(c);
+    ComplaintView view = views.toView(c, userId);
+    activity.notify(
+        ActivityAction.UPDATED,
+        "Reclamação reaberta",
+        "#" + view.code(),
+        null,
+        links.adminComplaint(view.id()));
+    return view;
+  }
+
+  /** Só o autor avalia, depois de resolvida; editável. */
+  @Transactional
+  public ComplaintView rate(UUID id, UUID userId, int score, String comment) {
+    Complaint c = load(id);
+    c.rate(userId, score, comment, clock.now());
+    events.flush(c);
+    return views.toView(c, userId);
+  }
+
   private static final Set<ComplaintStatus> BOARD =
       EnumSet.of(ComplaintStatus.FORWARDED, ComplaintStatus.RESOLVED);
 

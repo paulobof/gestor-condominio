@@ -137,7 +137,7 @@ public class ComplaintAdminService {
     return act(
         id,
         c -> {
-          c.setDueDate(actor, due, today);
+          c.setDueDate(actor, due, today, true);
           authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
         },
         canSeeAuthor);
@@ -146,7 +146,7 @@ public class ComplaintAdminService {
   @Transactional
   public ComplaintAdminDetailView setSyndicResponse(
       UUID id, UUID actor, String text, boolean canSeeAuthor) {
-    return act(id, c -> c.updateSyndicResponse(actor, text, clock.now()), canSeeAuthor);
+    return act(id, c -> c.updateSyndicResponse(actor, text, clock.now(), true), canSeeAuthor);
   }
 
   @Transactional
@@ -154,8 +154,21 @@ public class ComplaintAdminService {
     return act(
         id,
         c -> {
-          c.resolve(actor, note, clock.now());
+          c.resolve(actor, note, clock.now(), true);
           authorNotifier.notify(c, Kind.RESOLVED, c.getResolutionNote());
+        },
+        canSeeAuthor);
+  }
+
+  /** Reprovação pela síndica, registrada pela gestão em nome dela. */
+  @Transactional
+  public ComplaintAdminDetailView disapprove(
+      UUID id, UUID actor, String reason, boolean canSeeAuthor) {
+    return act(
+        id,
+        c -> {
+          c.disapprove(actor, reason, true);
+          authorNotifier.notify(c, Kind.DISAPPROVED, c.getDisapprovalReason());
         },
         canSeeAuthor);
   }
@@ -196,6 +209,7 @@ public class ComplaintAdminService {
                       e.getKind(),
                       actor,
                       byAuthor,
+                      e.isOnBehalfOfSyndic(),
                       e.getFromValue(),
                       e.getToValue(),
                       e.getCreatedAt());

@@ -211,4 +211,16 @@ class WhatsAppMessageRendererTest {
                     Map.of("code", 42, "link", "https://app/r/x")))
         .isInstanceOf(WhatsAppSendException.class);
   }
+
+  @Test
+  void complaintDisapproved_comMotivo() {
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_DISAPPROVED,
+                Map.of("code", 42, "reason", "Área privativa", "link", "https://app/r/x")))
+        .isEqualTo(
+            "Olá!\n\nA síndica reprovou a sua reclamação #42.\n\nMotivo: Área privativa"
+                + "\n\nSe o problema continuar, você pode reabrir a reclamação pelo app:"
+                + " https://app/r/x");
+  }
 }

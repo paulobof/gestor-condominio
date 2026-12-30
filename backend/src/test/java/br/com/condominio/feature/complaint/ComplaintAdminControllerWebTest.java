@@ -81,7 +81,13 @@ class ComplaintAdminControllerWebTest {
                 null,
                 List.of(
                     new ComplaintEventView(
-                        ComplaintEventKind.CREATED, null, true, null, "OPEN", Instant.now()))));
+                        ComplaintEventKind.CREATED,
+                        null,
+                        true,
+                        false,
+                        null,
+                        "OPEN",
+                        Instant.now()))));
     mvc.perform(get("/api/admin/complaints/{id}", CID).with(MockAuth.user(UID, PERM)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.authorName").doesNotExist())
@@ -179,5 +185,22 @@ class ComplaintAdminControllerWebTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"text\":\"x\"}"))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void disapprove_requiresReason_andPassesFlag() throws Exception {
+    mvc.perform(
+            post("/api/admin/complaints/{id}/disapprove", CID)
+                .with(MockAuth.user(UID, PERM))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"\"}"))
+        .andExpect(status().isBadRequest());
+    when(service.disapprove(CID, UID, "Área privativa", false)).thenReturn(detail());
+    mvc.perform(
+            post("/api/admin/complaints/{id}/disapprove", CID)
+                .with(MockAuth.user(UID, PERM))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Área privativa\"}"))
+        .andExpect(status().isOk());
   }
 }

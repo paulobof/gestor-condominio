@@ -14,6 +14,8 @@ public interface ComplaintRepository
     extends JpaRepository<Complaint, UUID>, JpaSpecificationExecutor<Complaint> {
   List<Complaint> findByAuthorUserIdOrderByCreatedAtDesc(UUID authorUserId);
 
+  List<Complaint> findByAuthorUnitIdOrderByCreatedAtDesc(UUID authorUnitId);
+
   /**
    * SELECT ... FOR UPDATE na reclamação: serializa quem mexe nas fotos dela (limite de 3 fotos sob
    * uploads paralelos; cancelamento x foto chegando). Exige transação ativa.

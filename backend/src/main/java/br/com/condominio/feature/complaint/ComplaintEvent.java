@@ -33,6 +33,10 @@ public class ComplaintEvent {
   @Column(name = "to_value", length = 500, updatable = false)
   private String toValue;
 
+  /** Ação da síndica registrada pela gestão em nome dela. */
+  @Column(name = "on_behalf_of_syndic", nullable = false, updatable = false)
+  private boolean onBehalfOfSyndic;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -44,6 +48,7 @@ public class ComplaintEvent {
     e.kind = ch.kind();
     e.fromValue = ch.fromValue();
     e.toValue = ch.toValue();
+    e.onBehalfOfSyndic = ch.onBehalfOfSyndic();
     return e;
   }
 }

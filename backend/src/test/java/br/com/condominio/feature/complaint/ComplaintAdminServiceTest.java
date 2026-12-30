@@ -327,4 +327,27 @@ class ComplaintAdminServiceTest {
     verifyNoInteractions(units);
     verify(users, never()).findAllById(any());
   }
+
+  @Test
+  void disapprove_onBehalfOfSyndic_notifiesAuthor() {
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    service.disapprove(c.getId(), admin, "Área privativa", true);
+    assertThat(c.getStatus()).isEqualTo(ComplaintStatus.DISAPPROVED);
+    verify(authorNotifier).notify(c, Kind.DISAPPROVED, "Área privativa");
+    verify(events).flush(c);
+  }
+
+  @Test
+  void syndicActionsByManagement_areMarkedOnBehalf() {
+    when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    List<ComplaintChange> flushed = new java.util.ArrayList<>();
+    doAnswer(i -> flushed.addAll(((Complaint) i.getArgument(0)).drainChanges()))
+        .when(events)
+        .flush(any());
+    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 15), true);
+    service.setSyndicResponse(c.getId(), admin, "Ok", true);
+    service.resolve(c.getId(), admin, null, true);
+    assertThat(flushed).hasSize(3).allMatch(ComplaintChange::onBehalfOfSyndic);
+  }
 }

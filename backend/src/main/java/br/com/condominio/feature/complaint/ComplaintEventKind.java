@@ -8,5 +8,8 @@ public enum ComplaintEventKind {
   RESPONSE_SET,
   PHOTO_ADDED,
   PHOTO_REMOVED,
-  CANCELLED
+  CANCELLED,
+  REOPENED,
+  RATED,
+  CHARGED
 }

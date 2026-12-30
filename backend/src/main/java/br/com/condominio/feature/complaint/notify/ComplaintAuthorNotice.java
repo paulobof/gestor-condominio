@@ -20,6 +20,8 @@ public record ComplaintAuthorNotice(
     /** Resolvida. {@code detail} = nota (opcional). */
     RESOLVED,
     /** Recusada na triagem. {@code detail} = motivo. */
-    REJECTED
+    REJECTED,
+    /** Reprovada pela síndica. {@code detail} = motivo. */
+    DISAPPROVED
   }
 }

@@ -138,4 +138,12 @@ class ComplaintAuthorWhatsAppListenerTest {
     listener.onNotice(notice(Kind.RECEIVED, null));
     verify(outbox).markFailed(eq(outboxId), eq("timeout"), any(Instant.class));
   }
+
+  @Test
+  void disapproved_carriesReason() {
+    author(true, PHONE);
+    listener.onNotice(notice(Kind.DISAPPROVED, "Área privativa"));
+    assertThat(sent(WhatsAppTemplate.COMPLAINT_DISAPPROVED))
+        .containsEntry("reason", "Área privativa");
+  }
 }

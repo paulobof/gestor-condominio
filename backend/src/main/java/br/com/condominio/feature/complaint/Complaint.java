@@ -77,6 +77,26 @@ public class Complaint {
   @Column(name = "syndic_response_at")
   private Instant syndicResponseAt;
 
+  /** Motivo da reprovação pela síndica. */
+  @Column(name = "disapproval_reason", length = REASON_MAX)
+  private String disapprovalReason;
+
+  /** Último motivo de reabertura informado pelo autor. */
+  @Column(name = "reopen_reason", length = REASON_MAX)
+  private String reopenReason;
+
+  @Column(name = "rating_score")
+  private Short ratingScore;
+
+  @Column(name = "rating_comment", length = REASON_MAX)
+  private String ratingComment;
+
+  @Column(name = "rated_at")
+  private Instant ratedAt;
+
+  @Column(name = "last_charged_at")
+  private Instant lastChargedAt;
+
   @Column(name = "batch_id")
   private UUID batchId;
 
@@ -121,9 +141,10 @@ public class Complaint {
     record(ComplaintEventKind.EDITED, actor, null, apply(f));
   }
 
+  /** O autor cancela até antes de encaminhar à síndica. */
   public void cancelByAuthor(UUID actor) {
     requireAuthor(actor);
-    requireStatus(ComplaintStatus.OPEN);
+    requireStatus(ComplaintStatus.OPEN, ComplaintStatus.IN_REVIEW, ComplaintStatus.READY);
     record(ComplaintEventKind.CANCELLED, actor, status.name(), null);
   }
 
@@ -165,6 +186,11 @@ public class Complaint {
   }
 
   public void setDueDate(UUID actor, LocalDate due, LocalDate today) {
+    setDueDate(actor, due, today, false);
+  }
+
+  /** Síndica aceita com prazo (ou a gestão registra por ela: {@code onBehalf}). */
+  public void setDueDate(UUID actor, LocalDate due, LocalDate today, boolean onBehalf) {
     requireStatus(ComplaintStatus.FORWARDED);
     if (due == null) throw invalidInput("Informe o prazo.");
     if (due.isBefore(today)) {
@@ -172,11 +198,15 @@ public class Complaint {
     }
     String from = dueDate == null ? null : dueDate.toString();
     dueDate = due;
-    record(ComplaintEventKind.DUE_DATE_SET, actor, from, due.toString());
+    record(ComplaintEventKind.DUE_DATE_SET, actor, from, due.toString(), onBehalf);
   }
 
   /** Uma resposta por chamado; o admin edita à vontade. Em branco limpa. */
   public void updateSyndicResponse(UUID actor, String text, Instant now) {
+    updateSyndicResponse(actor, text, now, false);
+  }
+
+  public void updateSyndicResponse(UUID actor, String text, Instant now, boolean onBehalf) {
     requireStatus(ComplaintStatus.FORWARDED, ComplaintStatus.RESOLVED);
     String t = text == null || text.isBlank() ? null : text.strip();
     if (t != null && t.length() > DESCRIPTION_MAX) {
@@ -185,17 +215,83 @@ public class Complaint {
     if (Objects.equals(t, syndicResponse)) return;
     syndicResponse = t;
     syndicResponseAt = t == null ? null : now;
-    record(ComplaintEventKind.RESPONSE_SET, actor, null, null);
+    record(ComplaintEventKind.RESPONSE_SET, actor, null, null, onBehalf);
   }
 
   public void resolve(UUID actor, String note, Instant now) {
+    resolve(actor, note, now, false);
+  }
+
+  public void resolve(UUID actor, String note, Instant now, boolean onBehalf) {
     String n = note == null || note.isBlank() ? null : note.strip();
     if (n != null && n.length() > REASON_MAX) {
       throw invalidInput("A observação deve ter até 500 caracteres.");
     }
-    transition(actor, ComplaintStatus.RESOLVED, ComplaintStatus.FORWARDED);
+    transition(actor, onBehalf, ComplaintStatus.RESOLVED, ComplaintStatus.FORWARDED);
     resolutionNote = n;
     resolvedAt = now;
+  }
+
+  /** Síndica reprova a encaminhada, com motivo. Terminal (o autor pode reabrir). */
+  public void disapprove(UUID actor, String reason, boolean onBehalf) {
+    String r = reason == null ? "" : reason.strip();
+    if (r.isEmpty() || r.length() > REASON_MAX) {
+      throw invalidInput("Informe o motivo da reprovação (até 500 caracteres).");
+    }
+    transition(actor, onBehalf, ComplaintStatus.DISAPPROVED, ComplaintStatus.FORWARDED);
+    disapprovalReason = r;
+  }
+
+  /**
+   * O autor reabre uma reclamação finalizada (resolvida, reprovada ou recusada): volta para ABERTA
+   * e passa de novo pela triagem. Limpa o desfecho anterior (prazo, notas, avaliação); o histórico
+   * fica no complaint_event.
+   */
+  public void reopen(UUID actor, String reason) {
+    requireAuthor(actor);
+    String r = reason == null ? "" : reason.strip();
+    if (r.isEmpty() || r.length() > REASON_MAX) {
+      throw invalidInput("Informe o motivo da reabertura (até 500 caracteres).");
+    }
+    requireStatus(ComplaintStatus.RESOLVED, ComplaintStatus.DISAPPROVED, ComplaintStatus.REJECTED);
+    ComplaintStatus from = status;
+    status = ComplaintStatus.OPEN;
+    reopenReason = r;
+    dueDate = null;
+    rejectionReason = null;
+    disapprovalReason = null;
+    resolutionNote = null;
+    resolvedAt = null;
+    ratingScore = null;
+    ratingComment = null;
+    ratedAt = null;
+    record(ComplaintEventKind.REOPENED, actor, from.name(), ComplaintStatus.OPEN.name());
+  }
+
+  /** Avaliação da solução pelo autor: nota 1..5 e comentário opcional; editável. */
+  public void rate(UUID actor, int score, String comment, Instant now) {
+    requireAuthor(actor);
+    requireStatus(ComplaintStatus.RESOLVED);
+    if (score < 1 || score > 5) throw invalidInput("A nota deve ser de 1 a 5.");
+    String c = comment == null || comment.isBlank() ? null : comment.strip();
+    if (c != null && c.length() > REASON_MAX) {
+      throw invalidInput("O comentário deve ter até 500 caracteres.");
+    }
+    ratingScore = (short) score;
+    ratingComment = c;
+    ratedAt = now;
+    record(ComplaintEventKind.RATED, actor, null, String.valueOf(score));
+  }
+
+  /** Cobrança enviada à síndica (o envio em si é do service). */
+  public void charge(UUID actor, Instant now) {
+    requireStatus(ComplaintStatus.FORWARDED);
+    lastChargedAt = now;
+    record(ComplaintEventKind.CHARGED, actor, null, null);
+  }
+
+  public boolean isSameUnit(UUID unitId) {
+    return unitId != null && unitId.equals(authorUnitId);
   }
 
   public void requirePhotoEditableBy(UUID actor) {
@@ -213,11 +309,15 @@ public class Complaint {
   }
 
   /**
-   * Autor e gestor sempre veem. O mural só é visível para quem tem unidade vinculada e só mostra
-   * reclamação de tipo que vai ao mural ({@code typeOnBoard}; ex.: Convivência não vai).
+   * Autor, gestor e moradores da mesma unidade sempre veem. O mural só é visível para quem tem
+   * unidade vinculada e só mostra reclamação de tipo que vai ao mural ({@code typeOnBoard}; ex.:
+   * Convivência não vai).
    */
   public boolean isVisibleTo(UUID userId, UUID unitId, boolean canManage, boolean typeOnBoard) {
-    return canManage || isAuthor(userId) || (isOnBoard() && typeOnBoard && unitId != null);
+    return canManage
+        || isAuthor(userId)
+        || isSameUnit(unitId)
+        || (isOnBoard() && typeOnBoard && unitId != null);
   }
 
   /** Itens de catálogo já em uso — aceitos mesmo se desativados depois. */
@@ -261,10 +361,15 @@ public class Complaint {
   }
 
   private void transition(UUID actor, ComplaintStatus to, ComplaintStatus... allowedFrom) {
+    transition(actor, false, to, allowedFrom);
+  }
+
+  private void transition(
+      UUID actor, boolean onBehalf, ComplaintStatus to, ComplaintStatus... allowedFrom) {
     requireStatus(allowedFrom);
     ComplaintStatus from = status;
     status = to;
-    record(ComplaintEventKind.STATUS_CHANGED, actor, from.name(), to.name());
+    record(ComplaintEventKind.STATUS_CHANGED, actor, from.name(), to.name(), onBehalf);
   }
 
   private void requireStatus(ComplaintStatus... allowed) {
@@ -282,7 +387,12 @@ public class Complaint {
   }
 
   private void record(ComplaintEventKind kind, UUID actor, String from, String to) {
-    changes.add(new ComplaintChange(kind, actor, from, to));
+    record(kind, actor, from, to, false);
+  }
+
+  private void record(
+      ComplaintEventKind kind, UUID actor, String from, String to, boolean onBehalf) {
+    changes.add(new ComplaintChange(kind, actor, from, to, onBehalf));
   }
 
   private static ComplaintException invalidInput(String msg) {

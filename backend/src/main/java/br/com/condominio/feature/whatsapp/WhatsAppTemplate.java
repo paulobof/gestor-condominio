@@ -40,5 +40,7 @@ public enum WhatsAppTemplate {
   /** Reclamação resolvida. Espera: {@code {greetingName?, code, note?, link}}. */
   COMPLAINT_RESOLVED,
   /** Reclamação recusada na triagem. Espera: {@code {greetingName?, code, reason, link}}. */
-  COMPLAINT_REJECTED
+  COMPLAINT_REJECTED,
+  /** Reclamação reprovada pela síndica. Espera: {@code {greetingName?, code, reason, link}}. */
+  COMPLAINT_DISAPPROVED
 }

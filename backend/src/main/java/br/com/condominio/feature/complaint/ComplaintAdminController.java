@@ -73,6 +73,15 @@ public class ComplaintAdminController {
     return service.reject(id, me.userId(), body.reason(), canSeeAuthor(me));
   }
 
+  @PostMapping("/{id}/disapprove")
+  @PreAuthorize(CAN)
+  public ComplaintAdminDetailView disapprove(
+      @PathVariable UUID id,
+      @Valid @RequestBody RejectRequest body,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal me) {
+    return service.disapprove(id, me.userId(), body.reason(), canSeeAuthor(me));
+  }
+
   @PutMapping("/{id}")
   @PreAuthorize(CAN)
   public ComplaintAdminDetailView edit(

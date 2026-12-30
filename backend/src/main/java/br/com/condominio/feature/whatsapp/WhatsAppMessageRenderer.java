@@ -128,6 +128,16 @@ public class WhatsAppMessageRenderer {
               + req(d, "reason", template)
               + "\n\nVeja os detalhes: "
               + req(d, "link", template);
+      case COMPLAINT_DISAPPROVED ->
+          greeting(d)
+              + "\n\n"
+              + "A síndica reprovou a sua reclamação #"
+              + req(d, "code", template)
+              + ".\n\n"
+              + "Motivo: "
+              + req(d, "reason", template)
+              + "\n\nSe o problema continuar, você pode reabrir a reclamação pelo app: "
+              + req(d, "link", template);
     };
   }
 

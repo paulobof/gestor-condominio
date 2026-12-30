@@ -11,6 +11,7 @@ public record ComplaintEventView(
     ComplaintEventKind kind,
     String actorName,
     boolean byAuthor,
+    boolean onBehalfOfSyndic,
     String fromValue,
     String toValue,
     Instant createdAt) {}

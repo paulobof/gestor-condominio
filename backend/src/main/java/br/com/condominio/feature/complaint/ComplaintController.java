@@ -2,6 +2,8 @@ package br.com.condominio.feature.complaint;
 
 import br.com.condominio.feature.complaint.dto.ComplaintPhotoView;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
+import br.com.condominio.feature.complaint.dto.RatingRequest;
+import br.com.condominio.feature.complaint.dto.ReopenRequest;
 import br.com.condominio.shared.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -43,6 +45,30 @@ public class ComplaintController {
   @PreAuthorize("isAuthenticated()")
   public List<ComplaintView> mine(@AuthenticationPrincipal AuthenticatedUserPrincipal me) {
     return service.mine(me.userId());
+  }
+
+  @GetMapping("/unit")
+  @PreAuthorize("isAuthenticated()")
+  public List<ComplaintView> unit(@AuthenticationPrincipal AuthenticatedUserPrincipal me) {
+    return service.unit(me.userId(), me.unitId());
+  }
+
+  @PostMapping("/{id}/reopen")
+  @PreAuthorize("isAuthenticated()")
+  public ComplaintView reopen(
+      @PathVariable UUID id,
+      @Valid @RequestBody ReopenRequest body,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal me) {
+    return service.reopen(id, me.userId(), body.reason());
+  }
+
+  @PutMapping("/{id}/rating")
+  @PreAuthorize("isAuthenticated()")
+  public ComplaintView rate(
+      @PathVariable UUID id,
+      @Valid @RequestBody RatingRequest body,
+      @AuthenticationPrincipal AuthenticatedUserPrincipal me) {
+    return service.rate(id, me.userId(), body.score(), body.comment());
   }
 
   @GetMapping("/board")

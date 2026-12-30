@@ -56,9 +56,15 @@ class ComplaintControllerWebTest {
         null,
         null,
         null,
+        null,
+        null,
         Instant.now(),
         null,
         null,
+        null,
+        null,
+        null,
+        true,
         true,
         List.of());
   }
@@ -105,6 +111,49 @@ class ComplaintControllerWebTest {
                 .content(body()))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("NO_UNIT"));
+  }
+
+  @Test
+  void unit_passesPrincipalUnit() throws Exception {
+    when(service.unit(UID, UNIT)).thenReturn(List.of(view(ComplaintStatus.IN_REVIEW)));
+    mvc.perform(get("/api/complaints/unit").with(MockAuth.userWithUnit(UID, UNIT)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].status").value("IN_REVIEW"))
+        .andExpect(jsonPath("$[0].authorUserId").doesNotExist());
+  }
+
+  @Test
+  void reopen_requiresReason() throws Exception {
+    mvc.perform(
+            post("/api/complaints/{id}/reopen", CID)
+                .with(MockAuth.userWithUnit(UID, UNIT))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\" \"}"))
+        .andExpect(status().isBadRequest());
+    when(service.reopen(CID, UID, "Voltou")).thenReturn(view(ComplaintStatus.OPEN));
+    mvc.perform(
+            post("/api/complaints/{id}/reopen", CID)
+                .with(MockAuth.userWithUnit(UID, UNIT))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Voltou\"}"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void rating_scoreOutOfRange_is400_andValidPasses() throws Exception {
+    mvc.perform(
+            put("/api/complaints/{id}/rating", CID)
+                .with(MockAuth.userWithUnit(UID, UNIT))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"score\":6}"))
+        .andExpect(status().isBadRequest());
+    when(service.rate(CID, UID, 5, null)).thenReturn(view(ComplaintStatus.RESOLVED));
+    mvc.perform(
+            put("/api/complaints/{id}/rating", CID)
+                .with(MockAuth.userWithUnit(UID, UNIT))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"score\":5}"))
+        .andExpect(status().isOk());
   }
 
   @Test

@@ -6,5 +6,8 @@ public enum ComplaintStatus {
   READY,
   FORWARDED,
   RESOLVED,
-  REJECTED
+  /** Recusada na triagem pela gestão. */
+  REJECTED,
+  /** Reprovada pela síndica (ou pela gestão em nome dela) depois de encaminhada. */
+  DISAPPROVED
 }

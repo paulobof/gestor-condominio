@@ -44,6 +44,7 @@ class ComplaintServiceTest {
   private final UUID author = UUID.randomUUID();
   private final UUID stranger = UUID.randomUUID();
   private final UUID unit = UUID.randomUUID();
+  private final UUID otherUnit = UUID.randomUUID();
 
   @BeforeEach
   void setUp() {
@@ -166,7 +167,7 @@ class ComplaintServiceTest {
   @Test
   void get_strangerNotOnBoard_isNotFound() {
     Complaint c = persisted(ComplaintStatus.IN_REVIEW);
-    assertThatThrownBy(() -> service.get(c.getId(), stranger, unit, false))
+    assertThatThrownBy(() -> service.get(c.getId(), stranger, otherUnit, false))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
   }
@@ -175,9 +176,72 @@ class ComplaintServiceTest {
   void get_typeHiddenFromBoard_strangerWithUnit_isNotFound() {
     Complaint c = persisted(ComplaintStatus.FORWARDED);
     when(catalog.isShownOnBoard(c.getTypeId())).thenReturn(false);
-    assertThatThrownBy(() -> service.get(c.getId(), stranger, unit, false))
+    assertThatThrownBy(() -> service.get(c.getId(), stranger, otherUnit, false))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void get_sameUnitNeighbor_seesEvenOutsideBoard() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    service.get(c.getId(), stranger, unit, false);
+    verify(views).toView(c, stranger);
+  }
+
+  @Test
+  void get_otherUnit_outsideBoard_isNotFound_IDOR() {
+    Complaint c = persisted(ComplaintStatus.OPEN);
+    when(catalog.isShownOnBoard(c.getTypeId())).thenReturn(false);
+    assertThatThrownBy(() -> service.get(c.getId(), stranger, otherUnit, false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void unit_listsComplaintsOfTheWholeUnit() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    when(repo.findByAuthorUnitIdOrderByCreatedAtDesc(unit)).thenReturn(List.of(c));
+    service.unit(stranger, unit);
+    verify(views).toViews(List.of(c), stranger);
+  }
+
+  @Test
+  void unit_withoutUnit_isNoUnit() {
+    assertThatThrownBy(() -> service.unit(stranger, null)).extracting("code").isEqualTo("NO_UNIT");
+  }
+
+  @Test
+  void reopen_byAuthor_flushesAndAlertsManagement() {
+    Complaint c = persisted(ComplaintStatus.RESOLVED);
+    when(links.adminComplaint(any())).thenReturn("https://app/admin/reclamacoes/x");
+    service.reopen(c.getId(), author, "Voltou a vazar");
+    assertThat(c.getStatus()).isEqualTo(ComplaintStatus.OPEN);
+    verify(events).flush(c);
+    verify(activity)
+        .notify(
+            ActivityAction.UPDATED,
+            "Reclamação reaberta",
+            "#123",
+            null,
+            "https://app/admin/reclamacoes/x");
+  }
+
+  @Test
+  void reopen_byNeighbor_isNotFound() {
+    Complaint c = persisted(ComplaintStatus.RESOLVED);
+    assertThatThrownBy(() -> service.reopen(c.getId(), stranger, "x"))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    verifyNoInteractions(activity);
+  }
+
+  @Test
+  void rate_byAuthor_storesScore() {
+    Complaint c = persisted(ComplaintStatus.RESOLVED);
+    service.rate(c.getId(), author, 4, "Bom");
+    assertThat(c.getRatingScore()).isEqualTo((short) 4);
+    assertThat(c.getRatedAt()).isEqualTo(now);
+    verify(events).flush(c);
   }
 
   @Test
@@ -191,7 +255,7 @@ class ComplaintServiceTest {
   @Test
   void get_strangerWithUnitOnBoard_isVisible() {
     Complaint c = persisted(ComplaintStatus.FORWARDED);
-    service.get(c.getId(), stranger, unit, false);
+    service.get(c.getId(), stranger, otherUnit, false);
     verify(views).toView(c, stranger);
   }
 

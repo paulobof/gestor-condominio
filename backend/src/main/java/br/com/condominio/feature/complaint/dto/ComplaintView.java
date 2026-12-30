@@ -9,8 +9,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Chamado como o morador vê (próprio ou no mural). Não tem autor nem unidade por construção: o
- * mural usa este mesmo DTO, então nenhum campo aqui pode identificar quem abriu.
+ * Reclamação como o morador vê (própria, da unidade ou no mural), e também a base das views da
+ * gestão e da síndica. Não tem autor nem unidade por construção: nenhum campo aqui pode identificar
+ * quem abriu. {@code mine}: o leitor é o autor (só ele edita, cancela, reabre e avalia). A
+ * avaliação ({@code rating*}) só vem para o autor e para a gestão/síndica, nunca para vizinhos.
  */
 public record ComplaintView(
     UUID id,
@@ -26,17 +28,27 @@ public record ComplaintView(
     ComplaintStatus status,
     LocalDate dueDate,
     String rejectionReason,
+    String disapprovalReason,
+    String reopenReason,
     String resolutionNote,
     String syndicResponse,
     Instant syndicResponseAt,
     Instant createdAt,
     Instant forwardedAt,
     Instant resolvedAt,
+    Instant lastChargedAt,
+    Integer ratingScore,
+    String ratingComment,
     boolean editable,
+    boolean mine,
     List<ComplaintPhotoView> photos) {
 
   public static ComplaintView of(
-      Complaint c, CatalogIndex idx, List<ComplaintPhotoView> photos, boolean editable) {
+      Complaint c,
+      CatalogIndex idx,
+      List<ComplaintPhotoView> photos,
+      boolean mine,
+      boolean includeRating) {
     return new ComplaintView(
         c.getId(),
         c.getCode(),
@@ -51,13 +63,19 @@ public record ComplaintView(
         c.getStatus(),
         c.getDueDate(),
         c.getRejectionReason(),
+        c.getDisapprovalReason(),
+        c.getReopenReason(),
         c.getResolutionNote(),
         c.getSyndicResponse(),
         c.getSyndicResponseAt(),
         c.getCreatedAt(),
         c.getForwardedAt(),
         c.getResolvedAt(),
-        editable,
+        c.getLastChargedAt(),
+        includeRating && c.getRatingScore() != null ? c.getRatingScore().intValue() : null,
+        includeRating ? c.getRatingComment() : null,
+        mine && c.getStatus() == ComplaintStatus.OPEN,
+        mine,
         photos);
   }
 }

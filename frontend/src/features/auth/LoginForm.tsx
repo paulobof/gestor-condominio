@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Fingerprint } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
@@ -9,6 +10,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useAuth } from '@/features/auth/useAuth';
+import { isPasskeyCancelled } from '@/features/passkey/passkeyClient';
+import { markPasskeyOfferSeen, offerPasskeyOnce } from '@/features/passkey/passkeyOffer';
+import { usePasskeySupport } from '@/features/passkey/usePasskeySupport';
 
 const schema = z.object({
   email: z.string().min(1, 'Informe seu e-mail').email('E-mail inválido'),
@@ -24,12 +28,15 @@ type FormValues = z.infer<typeof schema>;
  * dois lugares, para não haver duas verdades sobre como se entra no app.
  */
 export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
-  const { login } = useAuth();
+  const { login, loginWithPasskey } = useAuth();
+  const navigate = useNavigate();
+  const passkeySupported = usePasskeySupport();
   const [submitting, setSubmitting] = useState(false);
 
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { rememberMe: false } });
 
@@ -38,8 +45,32 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
     try {
       await login(data.email, data.password, data.rememberMe);
       onSuccess();
+      if (passkeySupported) offerPasskeyOnce(() => navigate('/meu-cadastro#biometria'));
     } catch {
       toast.error('E-mail ou senha inválidos, ou cadastro não ativo.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onPasskey = async () => {
+    setSubmitting(true);
+    try {
+      await loginWithPasskey(getValues('rememberMe'));
+      markPasskeyOfferSeen();
+      onSuccess();
+    } catch (err) {
+      const response = (err as { response?: { status?: number; data?: { message?: string } } })
+        .response;
+      if (isPasskeyCancelled(err)) {
+        toast.info(
+          'Entrada com biometria cancelada. Se este aparelho ainda não foi cadastrado, entre com a senha e ative em Meu cadastro.'
+        );
+      } else if (response?.status === 429 || response?.status === 503) {
+        toast.error(response.data?.message ?? 'Tente novamente em alguns minutos.');
+      } else {
+        toast.error('Não foi possível entrar com biometria. Use e-mail e senha.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -94,6 +125,18 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
       <Button type="submit" disabled={submitting} className="min-h-11 w-full">
         {submitting ? 'Entrando...' : 'Entrar'}
       </Button>
+      {passkeySupported && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={submitting}
+          className="min-h-11 w-full"
+          onClick={onPasskey}
+        >
+          <Fingerprint aria-hidden="true" />
+          Entrar com biometria
+        </Button>
+      )}
       <div className="space-y-1 text-center text-sm">
         <Link
           to="/forgot-password"

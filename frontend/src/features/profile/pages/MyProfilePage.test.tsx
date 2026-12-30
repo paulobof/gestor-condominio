@@ -8,6 +8,7 @@ vi.mock('../api/profileApi', () => ({
   updateOwnProfile: vi.fn(),
   changeOwnPassword: vi.fn(),
 }));
+vi.mock('@/features/passkey/PasskeySection', () => ({ PasskeySection: () => null }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
 

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { setAccessToken, setUnauthorizedHandler } from '@/lib/api';
+import { signInWithPasskey } from '@/features/passkey/passkeyClient';
 import * as authApi from './api/authApi';
 import type { AuthenticatedUserView } from './api/authApi';
 
@@ -10,6 +11,8 @@ interface AuthState {
   user: AuthenticatedUserView | null;
   /** `rememberMe` = "Permanecer conectado": quem impõe a validade é o servidor. */
   login: (email: string, password: string, rememberMe: boolean) => Promise<void>;
+  /** Entra com a biometria do aparelho, sem e-mail nem senha. Gera a mesma sessão do `login`. */
+  loginWithPasskey: (rememberMe: boolean) => Promise<void>;
   logout: () => Promise<void>;
   /**
    * Recarrega o usuário logado (/auth/me) — ex.: após editar "Meu cadastro", para a saudação
@@ -64,6 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated');
   }, []);
 
+  const loginWithPasskey = useCallback(async (rememberMe: boolean) => {
+    const r = await signInWithPasskey(rememberMe);
+    setAccessToken(r.accessToken);
+    setUser(r.user);
+    setStatus('authenticated');
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -80,8 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ status, user, login, logout, refreshUser }),
-    [status, user, login, logout, refreshUser]
+    () => ({ status, user, login, loginWithPasskey, logout, refreshUser }),
+    [status, user, login, loginWithPasskey, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

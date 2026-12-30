@@ -14,6 +14,7 @@ import { PhoneInput } from '@/components/ui/phone-input';
 import { PasswordChecklist } from '@/components/auth/PasswordChecklist';
 import { passwordSchema } from '@/features/auth/passwordPolicy';
 import { useAuth } from '@/features/auth/useAuth';
+import { PasskeySection } from '@/features/passkey/PasskeySection';
 import { changeOwnPassword, getOwnProfile, updateOwnProfile } from '../api/profileApi';
 
 const profileSchema = z.object({
@@ -304,6 +305,8 @@ export function MyProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      <PasskeySection />
     </Page>
   );
 }

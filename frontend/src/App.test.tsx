@@ -26,6 +26,7 @@ function authValue(authorities: string[]) {
       mustChangePassword: false,
     },
     login: vi.fn(),
+    loginWithPasskey: vi.fn(),
     logout: vi.fn(),
   };
 }

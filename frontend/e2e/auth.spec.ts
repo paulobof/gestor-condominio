@@ -57,7 +57,7 @@ test.describe('Autenticação', () => {
 
     await page.getByLabel('E-mail', { exact: true }).fill('sindico@example.com');
     await page.getByLabel('Senha', { exact: true }).fill('senha-correta');
-    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
     await page.waitForURL((url) => url.pathname === '/');
     await expect(page.getByText('Entrar no sistema')).toBeHidden();
@@ -70,7 +70,7 @@ test.describe('Autenticação', () => {
 
     await page.getByLabel('E-mail', { exact: true }).fill('sindico@example.com');
     await page.getByLabel('Senha', { exact: true }).fill('senha-errada');
-    await page.getByRole('button', { name: 'Entrar' }).click();
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
 
     await expect(page.getByText(/inválidos|não ativo/i)).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);

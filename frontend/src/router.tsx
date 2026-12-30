@@ -120,7 +120,14 @@ const router = createBrowserRouter([
           { path: '/reclamacoes/:id/editar', element: <ComplaintFormPage /> },
           { path: '/admin/reclamacoes', element: <ComplaintsAdminPage /> },
           { path: '/admin/reclamacoes/encaminhar', element: <ComplaintForwardPage /> },
-          { path: '/admin/reclamacoes/catalogo', element: <ComplaintCatalogPage /> },
+          {
+            path: '/admin/reclamacoes/catalogo',
+            element: <ComplaintCatalogPage section="types" />,
+          },
+          {
+            path: '/admin/reclamacoes/catalogo/locais',
+            element: <ComplaintCatalogPage section="locations" />,
+          },
           { path: '/admin/reclamacoes/:id', element: <ComplaintAdminDetailPage /> },
           { path: '/sindica/reclamacoes', element: <SyndicComplaintsPage /> },
           { path: '/sindica/reclamacoes/:id', element: <SyndicComplaintDetailPage /> },

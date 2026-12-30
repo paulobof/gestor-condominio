@@ -13,12 +13,17 @@ import {
   SquareParking,
   Wrench,
   ListTree,
+  MapPin,
+  Tags,
 } from 'lucide-react';
 
 export type Brand = 'red' | 'orange' | 'green' | 'blue' | 'ink';
 
-/** Seções do menu: as áreas do portal e, separada, a configuração da conta/unidade. */
-export type NavSection = 'main' | 'config';
+/**
+ * Seções do menu: as áreas do morador, o trabalho do dia a dia da gestão e a configuração
+ * (cadastros de base, unidade e conta).
+ */
+export type NavSection = 'main' | 'manage' | 'config';
 
 export interface NavItem {
   to: string;
@@ -45,10 +50,28 @@ export interface NavItem {
 }
 
 /**
+ * Item pai: não tem rota nem permission próprias, só reúne subitens. Aparece quando a pessoa pode
+ * ver ao menos um deles.
+ */
+export interface NavGroup {
+  id: string;
+  label: string;
+  desc: string;
+  icon: typeof Home;
+  brand: Brand;
+  section: NavSection;
+  children: NavItem[];
+}
+
+export type NavEntry = NavItem | NavGroup;
+
+export const isNavGroup = (entry: NavEntry): entry is NavGroup => 'children' in entry;
+
+/**
  * Fonte única do que o portal oferece. O menu lateral e a home leem desta lista com a mesma regra
  * de visibilidade ({@link canSee}), para nunca mostrarem coisas diferentes.
  */
-export const NAV_ITEMS: NavItem[] = [
+const NAV_ENTRIES: NavEntry[] = [
   {
     to: '/',
     label: 'Início',
@@ -136,7 +159,7 @@ export const NAV_ITEMS: NavItem[] = [
     desc: 'Aprovar ou recusar novos moradores.',
     icon: ClipboardCheck,
     brand: 'ink',
-    section: 'main',
+    section: 'manage',
     requires: 'REGISTRATION_VIEW',
   },
   {
@@ -145,7 +168,7 @@ export const NAV_ITEMS: NavItem[] = [
     desc: 'Acessos e dados dos usuários.',
     icon: UserCog,
     brand: 'ink',
-    section: 'main',
+    section: 'manage',
     requires: 'ROLE_ASSIGN',
   },
   {
@@ -154,7 +177,7 @@ export const NAV_ITEMS: NavItem[] = [
     desc: 'Tratar e encaminhar as reclamações dos moradores.',
     icon: Wrench,
     brand: 'ink',
-    section: 'main',
+    section: 'manage',
     requires: 'COMPLAINT_MANAGE',
   },
   {
@@ -163,17 +186,54 @@ export const NAV_ITEMS: NavItem[] = [
     desc: 'Reclamações encaminhadas: prazo, resposta e solução.',
     icon: Wrench,
     brand: 'ink',
-    section: 'main',
+    section: 'manage',
     requires: 'COMPLAINT_RESPOND',
   },
   {
-    to: '/admin/reclamacoes/catalogo',
-    label: 'Catálogo de reclamações',
-    desc: 'Tipos, subtipos e locais das reclamações.',
+    id: 'catalogo',
+    label: 'Catálogo',
+    desc: 'Cadastros de base usados pelas outras áreas do portal.',
     icon: ListTree,
     brand: 'ink',
-    section: 'main',
-    requires: 'COMPLAINT_CATALOG_MANAGE',
+    section: 'config',
+    children: [
+      {
+        to: '/admin/reclamacoes/catalogo',
+        label: 'Tipos de reclamação',
+        desc: 'Tipos e subtipos das reclamações.',
+        icon: Tags,
+        brand: 'ink',
+        section: 'config',
+        requires: 'COMPLAINT_CATALOG_MANAGE',
+      },
+      {
+        to: '/admin/reclamacoes/catalogo/locais',
+        label: 'Locais de reclamação',
+        desc: 'Onde o problema pode estar.',
+        icon: MapPin,
+        brand: 'ink',
+        section: 'config',
+        requires: 'COMPLAINT_CATALOG_MANAGE',
+      },
+      {
+        to: '/informacoes/gerenciar',
+        label: 'Informações',
+        desc: 'Editar as informações gerais.',
+        icon: Info,
+        brand: 'ink',
+        section: 'config',
+        requires: 'INFO_MANAGE',
+      },
+      {
+        to: '/faq/gerenciar',
+        label: 'Perguntas Frequentes',
+        desc: 'Editar perguntas e respostas.',
+        icon: BookOpen,
+        brand: 'ink',
+        section: 'config',
+        requires: 'FAQ_MANAGE',
+      },
+    ],
   },
   {
     to: '/minha-unidade/moradores',
@@ -195,8 +255,12 @@ export const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export const SECTION_TITLE: Record<NavSection, string | null> = {
+/** Todos os destinos do portal, com os subitens no lugar do item pai. */
+export const NAV_ITEMS: NavItem[] = NAV_ENTRIES.flatMap((e) => (isNavGroup(e) ? e.children : [e]));
+
+const SECTION_TITLE: Record<NavSection, string | null> = {
   main: null,
+  manage: 'Gestão',
   config: 'Configuração',
 };
 
@@ -222,23 +286,42 @@ export function isLockedForVisitor(item: NavItem, user: NavUser | null | undefin
 }
 
 /**
- * Itens visíveis agrupados por seção, na ordem da lista. Seções vazias ficam de fora.
- * Com `showLocked`, inclui também os itens com cadeado ({@link isLockedForVisitor}).
+ * Entradas visíveis agrupadas por seção, na ordem da lista. Seções vazias e itens pai sem nenhum
+ * subitem visível ficam de fora. Com `showLocked`, inclui também os itens com cadeado
+ * ({@link isLockedForVisitor}).
  */
 export function visibleSections(
   user: NavUser | null | undefined,
   filter: (item: NavItem) => boolean = () => true,
   showLocked = false
-): { section: NavSection; title: string | null; items: NavItem[] }[] {
-  const order: NavSection[] = ['main', 'config'];
-  const visible = (i: NavItem) => canSee(i, user) || (showLocked && isLockedForVisitor(i, user));
+): { section: NavSection; title: string | null; entries: NavEntry[] }[] {
+  const order: NavSection[] = ['main', 'manage', 'config'];
+  const visible = (i: NavItem) =>
+    filter(i) && (canSee(i, user) || (showLocked && isLockedForVisitor(i, user)));
+  const entries = NAV_ENTRIES.flatMap((e): NavEntry[] => {
+    if (!isNavGroup(e)) return visible(e) ? [e] : [];
+    const children = e.children.filter(visible);
+    return children.length > 0 ? [{ ...e, children }] : [];
+  });
   return order
     .map((section) => ({
       section,
       title: SECTION_TITLE[section],
-      items: NAV_ITEMS.filter((i) => i.section === section && filter(i) && visible(i)),
+      entries: entries.filter((e) => e.section === section),
     }))
-    .filter((s) => s.items.length > 0);
+    .filter((s) => s.entries.length > 0);
+}
+
+/**
+ * Endereço do único item ativo na rota: vence o mais específico. Assim /faq/gerenciar ativa só o
+ * subitem do Catálogo, e /admin/reclamacoes/:id continua ativando "Gestão de reclamações".
+ */
+export function activeNavPath(pathname: string): string | null {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return NAV_ITEMS.reduce<string | null>((best, { to, end }) => {
+    const matches = path === to || (!end && path.startsWith(`${to}/`));
+    return matches && to.length > (best?.length ?? 0) ? to : best;
+  }, null);
 }
 
 // 'ink' é a cor neutra dos itens de sistema. Como ícone/texto ele segue --foreground (escuro no

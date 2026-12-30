@@ -1,10 +1,19 @@
-import { NavLink } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ChevronDown, Lock } from 'lucide-react';
 // nota: 'Privacidade' foi removida do menu a pedido; rota /privacidade segue por URL.
 import { useAuth } from '@/features/auth/useAuth';
 import { useLoginPrompt } from '@/features/auth/useLoginPrompt';
 import { DeveloperCredit } from '@/components/branding/DeveloperCredit';
-import { brandColor as hsl, isLockedForVisitor, visibleSections, type NavItem } from './navigation';
+import {
+  activeNavPath,
+  brandColor as hsl,
+  isLockedForVisitor,
+  isNavGroup,
+  visibleSections,
+  type NavGroup,
+  type NavItem,
+} from './navigation';
 
 /** Item de morador visto por visitante: cadeado, e o clique abre o popup de login. */
 function LockedItem({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
@@ -27,46 +36,109 @@ function LockedItem({ item, onNavigate }: { item: NavItem; onNavigate?: () => vo
   );
 }
 
-function ItemLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+interface ItemLinkProps {
+  item: NavItem;
+  active: boolean;
+  /** Subitem: mais compacto, para o rótulo caber numa linha no menu do desktop. */
+  nested?: boolean;
+  onNavigate?: () => void;
+}
+
+function ItemLink({ item, active, nested, onNavigate }: ItemLinkProps) {
   const Icon = item.icon;
 
   return (
-    <NavLink
+    <Link
       to={item.to}
-      end={item.end}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        [
-          'flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
-          isActive ? 'font-semibold hover:bg-transparent' : 'text-foreground hover:bg-accent',
-        ].join(' ')
-      }
-      style={({ isActive }) =>
-        isActive ? { backgroundColor: hsl(item.brand, 0.12), color: hsl(item.brand) } : undefined
+      aria-current={active ? 'page' : undefined}
+      className={[
+        'flex min-h-[44px] items-center rounded-lg text-sm font-medium transition-colors',
+        nested ? 'gap-2 px-2' : 'gap-3 px-3',
+        active
+          ? 'font-semibold hover:bg-transparent'
+          : 'text-foreground hover:bg-accent hover:text-accent-foreground',
+      ].join(' ')}
+      style={
+        active ? { backgroundColor: hsl(item.brand, 0.12), color: hsl(item.brand) } : undefined
       }
     >
-      {() => (
-        <>
-          <Icon
-            className="h-5 w-5 shrink-0"
-            aria-hidden="true"
-            style={{ color: hsl(item.brand) }}
+      <Icon
+        className={`shrink-0 ${nested ? 'h-4 w-4' : 'h-5 w-5'}`}
+        aria-hidden="true"
+        style={{ color: hsl(item.brand) }}
+      />
+      <span className="flex-1">{item.label}</span>
+    </Link>
+  );
+}
+
+interface ItemGroupProps {
+  group: NavGroup;
+  activePath: string | null;
+  onNavigate?: () => void;
+}
+
+/** Item pai: só expande/recolhe os subitens; abre sozinho quando a rota é de um deles. */
+function ItemGroup({ group, activePath, onNavigate }: ItemGroupProps) {
+  const Icon = group.icon;
+  const submenuId = useId(); // desktop e drawer montam o mesmo menu: o id precisa ser único
+  const activeChild = group.children.find((c) => c.to === activePath)?.to;
+  const [open, setOpen] = useState(!!activeChild);
+
+  useEffect(() => {
+    if (activeChild) setOpen(true);
+  }, [activeChild]);
+
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={submenuId}
+        onClick={() => setOpen((o) => !o)}
+        className={[
+          'flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-sm text-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
+          activeChild ? 'font-semibold' : 'font-medium',
+        ].join(' ')}
+      >
+        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        <span className="flex-1 text-left">{group.label}</span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+      <div
+        id={submenuId}
+        role="group"
+        aria-label={group.label}
+        hidden={!open}
+        className="ml-5 mt-1 space-y-1 border-l border-border pl-1.5"
+      >
+        {group.children.map((item) => (
+          <ItemLink
+            key={item.to}
+            item={item}
+            active={item.to === activePath}
+            nested
+            onNavigate={onNavigate}
           />
-          <span className="flex-1">{item.label}</span>
-        </>
-      )}
-    </NavLink>
+        ))}
+      </div>
+    </div>
   );
 }
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user } = useAuth();
+  const activePath = activeNavPath(useLocation().pathname);
   const sections = visibleSections(user, undefined, true);
 
   return (
     <div className="flex h-full flex-1 flex-col">
       <nav aria-label="Navegação principal" className="flex flex-col gap-1 p-3">
-        {sections.map(({ section, title, items }) => (
+        {sections.map(({ section, title, entries }) => (
           <div
             key={section}
             role={title ? 'group' : undefined}
@@ -78,13 +150,28 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                 {title}
               </p>
             )}
-            {items.map((item) =>
-              isLockedForVisitor(item, user) ? (
-                <LockedItem key={item.to} item={item} onNavigate={onNavigate} />
+            {entries.map((entry) => {
+              if (isNavGroup(entry)) {
+                return (
+                  <ItemGroup
+                    key={entry.id}
+                    group={entry}
+                    activePath={activePath}
+                    onNavigate={onNavigate}
+                  />
+                );
+              }
+              return isLockedForVisitor(entry, user) ? (
+                <LockedItem key={entry.to} item={entry} onNavigate={onNavigate} />
               ) : (
-                <ItemLink key={item.to} item={item} onNavigate={onNavigate} />
-              )
-            )}
+                <ItemLink
+                  key={entry.to}
+                  item={entry}
+                  active={entry.to === activePath}
+                  onNavigate={onNavigate}
+                />
+              );
+            })}
           </div>
         ))}
       </nav>

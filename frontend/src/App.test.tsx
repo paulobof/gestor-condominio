@@ -173,6 +173,9 @@ describe('App (visitante)', () => {
 
   it('não mostra ao visitante áreas administrativas nem a configuração da conta', () => {
     renderVisitor();
+    expect(screen.queryByRole('navigation', { name: 'Gestão' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Configuração' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Catálogo')).not.toBeInTheDocument();
     for (const nome of [/cadastros pendentes/i, /gestão de usuários/i, /alterar cadastro/i]) {
       expect(screen.queryByRole('link', { name: nome })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: nome })).not.toBeInTheDocument();
@@ -193,11 +196,14 @@ describe('App — mesma oferta do menu lateral', () => {
     'REGISTRATION_VIEW',
     'ROLE_ASSIGN',
     'COMPLAINT_MANAGE',
+    'COMPLAINT_RESPOND',
     'COMPLAINT_CATALOG_MANAGE',
+    'INFO_MANAGE',
+    'FAQ_MANAGE',
     'RESIDENT_MANAGE',
   ];
 
-  it('mostra um card para cada item do menu que a pessoa pode ver (exceto Início)', () => {
+  it('mostra um link para cada item do menu que a pessoa pode ver (exceto Início)', () => {
     renderApp(ALL);
     const user = { authorities: ALL, unitId: null };
     const esperados = NAV_ITEMS.filter((i) => !i.sidebarOnly && canSee(i, user));
@@ -218,6 +224,41 @@ describe('App — mesma oferta do menu lateral', () => {
     expect(within(config).getByRole('link', { name: /^alterar cadastro/i })).toHaveAttribute(
       'href',
       '/meu-cadastro'
+    );
+  });
+
+  it('separa "Gestão" e reúne os cadastros de base num card "Catálogo"', () => {
+    renderApp(ALL);
+    const gestao = screen.getByRole('navigation', { name: 'Gestão' });
+    expect(within(gestao).getAllByRole('link')).toHaveLength(4);
+
+    const config = screen.getByRole('navigation', { name: 'Configuração' });
+    const catalogo = within(config).getByRole('list', { name: 'Catálogo' });
+    expect(
+      within(catalogo)
+        .getAllByRole('link')
+        .map((l) => l.getAttribute('href'))
+    ).toEqual([
+      '/admin/reclamacoes/catalogo',
+      '/admin/reclamacoes/catalogo/locais',
+      '/informacoes/gerenciar',
+      '/faq/gerenciar',
+    ]);
+  });
+
+  it('sem permission de catálogo não há card "Catálogo" nem "Gestão"', () => {
+    renderApp(['RESIDENT_MANAGE']);
+    expect(screen.queryByText('Catálogo')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Gestão' })).not.toBeInTheDocument();
+  });
+
+  it('só com INFO_MANAGE o card "Catálogo" traz apenas Informações', () => {
+    renderApp(['INFO_MANAGE']);
+    const catalogo = screen.getByRole('list', { name: 'Catálogo' });
+    expect(within(catalogo).getAllByRole('link')).toHaveLength(1);
+    expect(within(catalogo).getByRole('link', { name: /^informações/i })).toHaveAttribute(
+      'href',
+      '/informacoes/gerenciar'
     );
   });
 });

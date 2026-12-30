@@ -142,7 +142,15 @@ function AddItem({
   );
 }
 
-export function ComplaintCatalogPage() {
+type CatalogSection = 'types' | 'locations';
+
+/** Cada parte tem endereço próprio, que é o que os subitens do menu abrem. */
+const SECTIONS: { section: CatalogSection; to: string; label: string }[] = [
+  { section: 'types', to: '/admin/reclamacoes/catalogo', label: 'Tipos e subtipos' },
+  { section: 'locations', to: '/admin/reclamacoes/catalogo/locais', label: 'Locais' },
+];
+
+export function ComplaintCatalogPage({ section }: { section: CatalogSection }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
 
   const load = useCallback(() => {
@@ -184,98 +192,117 @@ export function ComplaintCatalogPage() {
         description="Itens desativados somem do formulário, mas reclamações antigas continuam com eles."
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Tipos e subtipos</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {catalog.types.map((t, ti) => (
-            <fieldset key={t.id} aria-label={t.name} className="space-y-2 rounded-md border p-3">
-              <ul>
-                <ItemRow
-                  item={t}
-                  onSave={(body) => run(() => updateType(t.id, body)).then(() => {})}
-                  onMove={move('types', t.id)}
-                  first={ti === 0}
-                  last={ti === catalog.types.length - 1}
-                />
-              </ul>
-              <label className="flex min-h-[44px] items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="h-5 w-5"
-                  checked={t.showOnBoard}
-                  aria-label={`${t.name}: aparece no mural`}
-                  onChange={(e) => void run(() => setTypeShowOnBoard(t.id, e.target.checked))}
-                />
-                Aparece no mural
-                {!t.showOnBoard && (
-                  <span className="text-muted-foreground">
-                    (só o autor e a gestão veem estas reclamações)
-                  </span>
-                )}
-              </label>
-              <ul className="ml-4 space-y-1 border-l pl-4">
-                {t.subtypes.map((s, si) => (
-                  <ItemRow
-                    key={s.id}
-                    item={s}
-                    onSave={(body) => run(() => updateSubtype(s.id, body)).then(() => {})}
-                    onMove={move('subtypes', s.id)}
-                    first={si === 0}
-                    last={si === t.subtypes.length - 1}
-                  />
-                ))}
-              </ul>
-              <AddItem
-                label="Novo subtipo"
-                button="Adicionar subtipo"
-                onAdd={(name) =>
-                  run(() =>
-                    createSubtype(t.id, { name, sortOrder: nextOrder(t.subtypes), active: true })
-                  )
-                }
-              />
-            </fieldset>
-          ))}
-          <AddItem
-            label="Novo tipo"
-            button="Adicionar tipo"
-            onAdd={(name) =>
-              run(() => createType({ name, sortOrder: nextOrder(catalog.types), active: true }))
-            }
-          />
-        </CardContent>
-      </Card>
+      <nav aria-label="Partes do catálogo" className="flex flex-wrap gap-2">
+        {SECTIONS.map((s) => (
+          <Button
+            key={s.section}
+            asChild
+            variant={s.section === section ? 'default' : 'outline'}
+            className="min-h-[44px]"
+          >
+            <Link to={s.to} aria-current={s.section === section ? 'page' : undefined}>
+              {s.label}
+            </Link>
+          </Button>
+        ))}
+      </nav>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Locais</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <ul className="space-y-1">
-            {catalog.locations.map((l, li) => (
-              <ItemRow
-                key={l.id}
-                item={l}
-                onSave={(body) => run(() => updateLocation(l.id, body)).then(() => {})}
-                onMove={move('locations', l.id)}
-                first={li === 0}
-                last={li === catalog.locations.length - 1}
-              />
+      {section === 'types' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Tipos e subtipos</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {catalog.types.map((t, ti) => (
+              <fieldset key={t.id} aria-label={t.name} className="space-y-2 rounded-md border p-3">
+                <ul>
+                  <ItemRow
+                    item={t}
+                    onSave={(body) => run(() => updateType(t.id, body)).then(() => {})}
+                    onMove={move('types', t.id)}
+                    first={ti === 0}
+                    last={ti === catalog.types.length - 1}
+                  />
+                </ul>
+                <label className="flex min-h-[44px] items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={t.showOnBoard}
+                    aria-label={`${t.name}: aparece no mural`}
+                    onChange={(e) => void run(() => setTypeShowOnBoard(t.id, e.target.checked))}
+                  />
+                  Aparece no mural
+                  {!t.showOnBoard && (
+                    <span className="text-muted-foreground">
+                      (só o autor e a gestão veem estas reclamações)
+                    </span>
+                  )}
+                </label>
+                <ul className="ml-4 space-y-1 border-l pl-4">
+                  {t.subtypes.map((s, si) => (
+                    <ItemRow
+                      key={s.id}
+                      item={s}
+                      onSave={(body) => run(() => updateSubtype(s.id, body)).then(() => {})}
+                      onMove={move('subtypes', s.id)}
+                      first={si === 0}
+                      last={si === t.subtypes.length - 1}
+                    />
+                  ))}
+                </ul>
+                <AddItem
+                  label="Novo subtipo"
+                  button="Adicionar subtipo"
+                  onAdd={(name) =>
+                    run(() =>
+                      createSubtype(t.id, { name, sortOrder: nextOrder(t.subtypes), active: true })
+                    )
+                  }
+                />
+              </fieldset>
             ))}
-          </ul>
-          <AddItem
-            label="Novo local"
-            button="Adicionar local"
-            onAdd={(name) =>
-              run(() =>
-                createLocation({ name, sortOrder: nextOrder(catalog.locations), active: true })
-              )
-            }
-          />
-        </CardContent>
-      </Card>
+            <AddItem
+              label="Novo tipo"
+              button="Adicionar tipo"
+              onAdd={(name) =>
+                run(() => createType({ name, sortOrder: nextOrder(catalog.types), active: true }))
+              }
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {section === 'locations' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Locais</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <ul className="space-y-1">
+              {catalog.locations.map((l, li) => (
+                <ItemRow
+                  key={l.id}
+                  item={l}
+                  onSave={(body) => run(() => updateLocation(l.id, body)).then(() => {})}
+                  onMove={move('locations', l.id)}
+                  first={li === 0}
+                  last={li === catalog.locations.length - 1}
+                />
+              ))}
+            </ul>
+            <AddItem
+              label="Novo local"
+              button="Adicionar local"
+              onAdd={(name) =>
+                run(() =>
+                  createLocation({ name, sortOrder: nextOrder(catalog.locations), active: true })
+                )
+              }
+            />
+          </CardContent>
+        </Card>
+      )}
     </Page>
   );
 }

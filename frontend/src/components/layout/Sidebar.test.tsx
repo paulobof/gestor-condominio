@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
@@ -85,7 +85,8 @@ describe('Sidebar', () => {
       /cadastros pendentes/i,
       /gestão de usuários/i,
       /gestão de reclamações/i,
-      /catálogo de reclamações/i,
+      /catálogo/i,
+      /tipos de reclamação/i,
       /moradores/i,
       /alterar cadastro/i,
     ]) {
@@ -248,5 +249,130 @@ describe('Sidebar', () => {
     );
     expect(screen.queryByRole('group', { name: 'Configuração' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Alterar cadastro' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Sidebar — Gestão, Configuração e Catálogo', () => {
+  const ADMIN = [
+    'REGISTRATION_VIEW',
+    'ROLE_ASSIGN',
+    'COMPLAINT_MANAGE',
+    'COMPLAINT_RESPOND',
+    'COMPLAINT_CATALOG_MANAGE',
+    'INFO_MANAGE',
+    'FAQ_MANAGE',
+    'RESIDENT_MANAGE',
+  ];
+
+  // o Sidebar monta desktop e drawer ao mesmo tempo no jsdom: olha só o drawer
+  function renderDrawer(authorities: string[], path = '/', onClose = vi.fn()) {
+    useAuthMock.mockReturnValue({ user: { id: 'u1', authorities, unitId: 'unit-1' } } as never);
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Link to="/informacoes/gerenciar">atalho fora do menu</Link>
+        <Sidebar open={true} onClose={onClose} />
+      </MemoryRouter>
+    );
+    return { drawer: within(screen.getByRole('dialog', { name: 'Menu' })), onClose };
+  }
+
+  it('separa o trabalho do dia a dia em "Gestão"', () => {
+    const { drawer } = renderDrawer(ADMIN);
+    const gestao = within(drawer.getByRole('group', { name: 'Gestão' }));
+    expect(gestao.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+      '/admin/registrations',
+      '/admin/acessos',
+      '/admin/reclamacoes',
+      '/sindica/reclamacoes',
+    ]);
+  });
+
+  it('morador não vê Gestão nem Catálogo', () => {
+    const { drawer } = renderDrawer([]);
+    expect(drawer.queryByRole('group', { name: 'Gestão' })).not.toBeInTheDocument();
+    expect(drawer.queryByRole('button', { name: 'Catálogo' })).not.toBeInTheDocument();
+  });
+
+  it('Catálogo começa recolhido, abre e fecha no clique sem fechar o drawer', async () => {
+    const { drawer, onClose } = renderDrawer(ADMIN);
+    const pai = drawer.getByRole('button', { name: 'Catálogo' });
+    expect(pai).toHaveAttribute('aria-expanded', 'false');
+    expect(drawer.queryByRole('link', { name: 'Tipos de reclamação' })).not.toBeInTheDocument();
+
+    await userEvent.click(pai);
+    expect(pai).toHaveAttribute('aria-expanded', 'true');
+    const submenu = drawer.getByRole('group', { name: 'Catálogo' });
+    expect(pai).toHaveAttribute('aria-controls', submenu.id);
+    expect(document.querySelectorAll(`[id="${submenu.id}"]`)).toHaveLength(1);
+    expect(
+      within(submenu)
+        .getAllByRole('link')
+        .map((l) => l.getAttribute('href'))
+    ).toEqual([
+      '/admin/reclamacoes/catalogo',
+      '/admin/reclamacoes/catalogo/locais',
+      '/informacoes/gerenciar',
+      '/faq/gerenciar',
+    ]);
+
+    await userEvent.click(pai);
+    expect(pai).toHaveAttribute('aria-expanded', 'false');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('abre e recolhe pelo teclado', async () => {
+    const { drawer } = renderDrawer(ADMIN);
+    const pai = drawer.getByRole('button', { name: 'Catálogo' });
+    pai.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(pai).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard(' ');
+    expect(pai).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('clicar no subitem navega, marca só ele e fecha o drawer', async () => {
+    const { drawer, onClose } = renderDrawer(ADMIN);
+    await userEvent.click(drawer.getByRole('button', { name: 'Catálogo' }));
+    await userEvent.click(drawer.getByRole('link', { name: 'Locais de reclamação' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(drawer.getAllByRole('link', { current: 'page' })).toEqual([
+      drawer.getByRole('link', { name: 'Locais de reclamação' }),
+    ]);
+  });
+
+  it('abre sozinho quando a navegação chega a um subitem por fora do menu', async () => {
+    const { drawer } = renderDrawer(ADMIN);
+    await userEvent.click(screen.getByRole('link', { name: 'atalho fora do menu' }));
+    expect(drawer.getByRole('button', { name: 'Catálogo' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+  });
+
+  it.each([
+    ['/admin/reclamacoes/catalogo', '/admin/reclamacoes/catalogo', 'true'],
+    ['/admin/reclamacoes/catalogo/locais', '/admin/reclamacoes/catalogo/locais', 'true'],
+    ['/informacoes/gerenciar', '/informacoes/gerenciar', 'true'],
+    ['/faq/gerenciar', '/faq/gerenciar', 'true'],
+    ['/admin/reclamacoes', '/admin/reclamacoes', 'false'],
+    ['/admin/reclamacoes/c1', '/admin/reclamacoes', 'false'],
+    ['/faq', '/faq', 'false'],
+  ])('em %s só %s fica ativo (Catálogo aberto: %s)', (path, href, expanded) => {
+    const { drawer } = renderDrawer(ADMIN, path);
+    expect(
+      drawer.getAllByRole('link', { current: 'page' }).map((l) => l.getAttribute('href'))
+    ).toEqual([href]);
+    expect(drawer.getByRole('button', { name: 'Catálogo' })).toHaveAttribute(
+      'aria-expanded',
+      expanded
+    );
+  });
+
+  it('só com permission de um catálogo: o pai aparece com apenas aquele subitem', () => {
+    const { drawer } = renderDrawer(['FAQ_MANAGE'], '/faq/gerenciar');
+    const submenu = within(drawer.getByRole('group', { name: 'Catálogo' }));
+    expect(submenu.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Perguntas Frequentes',
+    ]);
   });
 });

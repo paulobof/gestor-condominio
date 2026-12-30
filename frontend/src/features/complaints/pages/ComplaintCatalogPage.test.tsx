@@ -51,15 +51,39 @@ beforeEach(() => {
   });
 });
 
-function renderPage() {
+function renderPage(section: 'types' | 'locations' = 'types') {
   return render(
     <MemoryRouter>
-      <ComplaintCatalogPage />
+      <ComplaintCatalogPage section={section} />
     </MemoryRouter>
   );
 }
 
 describe('ComplaintCatalogPage', () => {
+  it('cada endereço mostra só a sua parte, com atalho para a outra', async () => {
+    const { unmount } = renderPage('types');
+    expect(await screen.findByText('Manutenção')).toBeInTheDocument();
+    expect(screen.queryByText('Torre 1')).not.toBeInTheDocument();
+    const secoes = within(screen.getByRole('navigation', { name: 'Partes do catálogo' }));
+    expect(secoes.getByRole('link', { name: 'Tipos e subtipos' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(secoes.getByRole('link', { name: 'Locais' })).toHaveAttribute(
+      'href',
+      '/admin/reclamacoes/catalogo/locais'
+    );
+    unmount();
+
+    renderPage('locations');
+    expect(await screen.findByText('Torre 1')).toBeInTheDocument();
+    expect(screen.queryByText('Manutenção')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tipos e subtipos' })).toHaveAttribute(
+      'href',
+      '/admin/reclamacoes/catalogo'
+    );
+  });
+
   it('tipo: desmarcar "Aparece no mural" chama a API', async () => {
     vi.mocked(setTypeShowOnBoard).mockResolvedValue({} as never);
     renderPage();
@@ -98,7 +122,7 @@ describe('ComplaintCatalogPage', () => {
 
   it('desativa local', async () => {
     vi.mocked(updateLocation).mockResolvedValue({} as never);
-    renderPage();
+    renderPage('locations');
     await screen.findByText('Torre 1');
     await userEvent.click(screen.getByRole('button', { name: 'Desativar Torre 1' }));
     await waitFor(() =>
@@ -125,7 +149,7 @@ describe('ComplaintCatalogPage', () => {
 
   it('move local para baixo e recarrega; pontas ficam desabilitadas', async () => {
     vi.mocked(moveCatalogItem).mockResolvedValue(undefined);
-    renderPage();
+    renderPage('locations');
     await screen.findByText('Torre 1');
     expect(screen.getByRole('button', { name: 'Mover Torre 1 para cima' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Mover Garagem para baixo' })).toBeDisabled();

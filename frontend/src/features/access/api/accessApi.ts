@@ -32,7 +32,7 @@ export async function listUsers(q: string, page = 0, size = 20) {
 }
 
 /**
- * Role da tela de perfis. {@code assignable=false} (Síndico/admin, Morador) só aparece como
+ * Role da tela de perfis. {@code assignable=false} (Administrador, Morador) só aparece como
  * leitura; {@code maxHolders} nulo = sem limite de titulares.
  */
 export interface RoleOption extends AssignableRole {

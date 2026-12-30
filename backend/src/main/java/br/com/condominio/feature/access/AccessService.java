@@ -68,7 +68,7 @@ public class AccessService {
   private final UserProvisioning provisioning;
   private final PasswordResetService passwordResetService;
 
-  /** Todas as roles; as não-geríveis (admin, Morador) a tela mostra só como leitura. */
+  /** Todas as roles; as não-geríveis (Administrador, Morador) a tela mostra só como leitura. */
   @Transactional(readOnly = true)
   public List<RoleView> roles() {
     return roleRepo.findAll().stream()
@@ -321,7 +321,7 @@ public class AccessService {
     }
   }
 
-  /** Admin = quem tem a role MANAGER (id 1, todas as permissions). */
+  /** Admin = quem tem a role MANAGER (id 1, "Administrador", todas as permissions). */
   private boolean isAdmin(UUID userId) {
     return roleRepo
         .findByName(RoleName.MANAGER)

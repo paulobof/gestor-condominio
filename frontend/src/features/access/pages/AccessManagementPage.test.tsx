@@ -51,7 +51,7 @@ const resendMock = vi.mocked(resendUserInvite);
 const authMock = vi.mocked(useAuth);
 
 const ROLES = [
-  { id: 1, name: 'MANAGER', label: 'Síndico', maxHolders: 1, assignable: false },
+  { id: 1, name: 'MANAGER', label: 'Administrador', maxHolders: 1, assignable: false },
   { id: 2, name: 'COUNCIL', label: 'Conselheiro', maxHolders: 3, assignable: true },
   { id: 4, name: 'RESIDENT', label: 'Morador', maxHolders: null, assignable: false },
   { id: 5, name: 'DOORMAN', label: 'Porteiro', maxHolders: null, assignable: true },

@@ -21,6 +21,7 @@ public class ComplaintService {
   private final ComplaintCatalogService catalog;
   private final ComplaintEventWriter events;
   private final ComplaintViewAssembler views;
+  private final ComplaintPhotoRepository photos;
 
   /** saveAndFlush: o {@code code} vem da sequence no INSERT e precisa estar na resposta. */
   @Transactional
@@ -95,11 +96,16 @@ public class ComplaintService {
     return views.toView(c, userId);
   }
 
+  /**
+   * Soft delete da reclamação e das linhas de foto (mesmo padrão de classificados: o arquivo fica
+   * no MinIO). Trava a reclamação para não correr com uma foto sendo anexada.
+   */
   @Transactional
   public void cancel(UUID id, UUID userId) {
-    Complaint c = load(id);
+    Complaint c = repo.findByIdForUpdate(id).orElseThrow(ComplaintService::notFound);
     c.cancelByAuthor(userId);
     events.flush(c);
+    photos.findByComplaintIdOrderByOrdering(id).forEach(photos::delete);
     repo.delete(c);
   }
 

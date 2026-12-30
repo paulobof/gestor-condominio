@@ -24,6 +24,7 @@ class ComplaintServiceTest {
   private ComplaintCatalogService catalog;
   private ComplaintEventWriter events;
   private ComplaintViewAssembler views;
+  private ComplaintPhotoRepository photos;
   private ComplaintService service;
 
   private final UUID author = UUID.randomUUID();
@@ -36,7 +37,8 @@ class ComplaintServiceTest {
     catalog = mock(ComplaintCatalogService.class);
     events = mock(ComplaintEventWriter.class);
     views = mock(ComplaintViewAssembler.class);
-    service = new ComplaintService(repo, catalog, events, views);
+    photos = mock(ComplaintPhotoRepository.class);
+    service = new ComplaintService(repo, catalog, events, views, photos);
     // simula o UUID que o Hibernate atribui no persist
     when(repo.saveAndFlush(any(Complaint.class)))
         .thenAnswer(
@@ -58,6 +60,7 @@ class ComplaintServiceTest {
     ReflectionTestUtils.setField(c, "id", UUID.randomUUID());
     ReflectionTestUtils.setField(c, "status", status);
     when(repo.findById(c.getId())).thenReturn(Optional.of(c));
+    when(repo.findByIdForUpdate(c.getId())).thenReturn(Optional.of(c));
     return c;
   }
 
@@ -164,6 +167,31 @@ class ComplaintServiceTest {
     service.cancel(c.getId(), author);
     verify(events).flush(c);
     verify(repo).delete(c);
+  }
+
+  @Test
+  void cancel_softDeletesPhotosTooUnderLock() {
+    Complaint c = persisted(ComplaintStatus.OPEN);
+    ComplaintPhoto p1 = ComplaintPhoto.create(c.getId(), "k1", "image/jpeg", 10, 0);
+    ComplaintPhoto p2 = ComplaintPhoto.create(c.getId(), "k2", "image/png", 10, 1);
+    ReflectionTestUtils.setField(p1, "id", UUID.randomUUID());
+    ReflectionTestUtils.setField(p2, "id", UUID.randomUUID());
+    when(photos.findByComplaintIdOrderByOrdering(c.getId())).thenReturn(List.of(p1, p2));
+
+    service.cancel(c.getId(), author);
+
+    verify(repo).findByIdForUpdate(c.getId());
+    verify(photos).delete(p1);
+    verify(photos).delete(p2);
+  }
+
+  @Test
+  void cancel_byStranger_keepsPhotos() {
+    Complaint c = persisted(ComplaintStatus.OPEN);
+    assertThatThrownBy(() -> service.cancel(c.getId(), stranger))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    verify(photos, never()).delete(any());
   }
 
   @Test

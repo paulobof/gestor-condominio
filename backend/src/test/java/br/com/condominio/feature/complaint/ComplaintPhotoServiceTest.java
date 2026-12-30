@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -36,7 +37,13 @@ class ComplaintPhotoServiceTest {
     events = mock(ComplaintEventWriter.class);
     service =
         new ComplaintPhotoService(
-            repo, photoRepo, storage, magicBytes, new MinioProperties(), events);
+            repo,
+            photoRepo,
+            storage,
+            magicBytes,
+            new MinioProperties(),
+            events,
+            new ComplaintPhotoPersister(repo, photoRepo, events));
 
     complaint =
         Complaint.create(
@@ -50,10 +57,11 @@ class ComplaintPhotoServiceTest {
                 "Lâmpada queimada na G1"));
     ReflectionTestUtils.setField(complaint, "id", UUID.randomUUID());
     when(repo.findById(complaint.getId())).thenReturn(Optional.of(complaint));
+    when(repo.findByIdForUpdate(complaint.getId())).thenReturn(Optional.of(complaint));
     when(magicBytes.detect(any())).thenReturn("image/jpeg");
     when(magicBytes.isAcceptedForPhoto("image/jpeg")).thenReturn(true);
     when(storage.upload(eq("complaints"), any(), anyLong(), eq("image/jpeg"))).thenReturn("k1");
-    when(photoRepo.save(any()))
+    when(photoRepo.saveAndFlush(any()))
         .thenAnswer(
             i -> {
               ComplaintPhoto p = i.getArgument(0);
@@ -73,6 +81,42 @@ class ComplaintPhotoServiceTest {
     verify(storage).upload(eq("complaints"), any(), eq(1000L), eq("image/jpeg"));
     verify(events)
         .record(eq(complaint.getId()), argThat(ch -> ch.kind() == ComplaintEventKind.PHOTO_ADDED));
+  }
+
+  @Test
+  void addPhoto_persistsUnderPessimisticLockOnTheComplaint() {
+    service.addPhoto(complaint.getId(), author, file(1000));
+    verify(repo).findByIdForUpdate(complaint.getId());
+  }
+
+  @Test
+  void addPhoto_whenDatabaseSaveFails_deletesUploadedObject() {
+    doThrow(new DataIntegrityViolationException("uq_complaint_photo_ordering"))
+        .when(photoRepo)
+        .saveAndFlush(any());
+    assertThatThrownBy(() -> service.addPhoto(complaint.getId(), author, file(10)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    verify(storage).delete("complaints", "k1");
+  }
+
+  @Test
+  void addPhoto_limitReachedByParallelUpload_isRejectedAndObjectDeleted() {
+    // 1ª contagem (pré-checagem, sem lock) vê 2; a recontagem sob lock já vê 3.
+    when(photoRepo.countByComplaintId(complaint.getId())).thenReturn(2L, 3L);
+    assertThatThrownBy(() -> service.addPhoto(complaint.getId(), author, file(10)))
+        .extracting("code")
+        .isEqualTo("PHOTO_LIMIT");
+    verify(storage).delete("complaints", "k1");
+    verify(photoRepo, never()).saveAndFlush(any());
+  }
+
+  @Test
+  void addPhoto_compensationFailure_keepsOriginalError() {
+    doThrow(new IllegalStateException("db down")).when(photoRepo).saveAndFlush(any());
+    doThrow(new RuntimeException("minio down")).when(storage).delete(any(), any());
+    assertThatThrownBy(() -> service.addPhoto(complaint.getId(), author, file(10)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("db down");
   }
 
   @Test

@@ -9,12 +9,14 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ComplaintPhotoService {
 
   static final long MAX_PHOTO_BYTES = 1_048_576L;
@@ -26,17 +28,19 @@ public class ComplaintPhotoService {
   private final MagicBytesValidator magicBytes;
   private final MinioProperties props;
   private final ComplaintEventWriter events;
+  private final ComplaintPhotoPersister persister;
 
   /**
-   * NÃO transacional: o upload pro MinIO acontece fora de transação (CLAUDE.md). Mesmo trade-off de
-   * classificados: checagem de limite e save não são atômicos; o índice único parcial
-   * (complaint_id, ordering) impede linha duplicada.
+   * NÃO transacional: o upload pro MinIO acontece fora de transação (CLAUDE.md). A checagem aqui é
+   * só para falhar cedo (sem subir arquivo à toa); a regra vale de verdade no {@link
+   * ComplaintPhotoPersister}, que reconfere o limite com a reclamação travada. Se a gravação no
+   * banco falhar depois do upload, o objeto é apagado do MinIO (compensação) para não ficar órfão.
    */
   public ComplaintPhotoView addPhoto(UUID id, UUID actor, MultipartFile file) {
     Complaint c = load(id);
     c.requirePhotoEditableBy(actor);
     if (photoRepo.countByComplaintId(id) >= MAX_PHOTOS) {
-      throw new ComplaintException("PHOTO_LIMIT", "Máximo de 3 fotos por reclamação.");
+      throw photoLimit();
     }
     if (file.getSize() > MAX_PHOTO_BYTES) {
       throw new ComplaintException("PHOTO_TOO_LARGE", "Foto deve ter no máximo 1MB.");
@@ -56,13 +60,25 @@ public class ComplaintPhotoService {
     } catch (IOException e) {
       throw new ComplaintException("PHOTO_UPLOAD_FAILED", "Falha ao enviar a imagem.");
     }
-    int ordering = photoRepo.maxOrdering(id) + 1;
-    ComplaintPhoto saved =
-        photoRepo.save(ComplaintPhoto.create(id, objectKey, mime, file.getSize(), ordering));
-    events.record(
-        id,
-        new ComplaintChange(ComplaintEventKind.PHOTO_ADDED, actor, null, saved.getId().toString()));
-    return ComplaintPhotoView.of(saved);
+    try {
+      return ComplaintPhotoView.of(persister.attach(id, actor, objectKey, mime, file.getSize()));
+    } catch (RuntimeException e) {
+      deleteOrphan(objectKey);
+      throw e;
+    }
+  }
+
+  static ComplaintException photoLimit() {
+    return new ComplaintException("PHOTO_LIMIT", "Máximo de 3 fotos por reclamação.");
+  }
+
+  /** Best-effort: falha ao apagar não mascara o erro original. */
+  private void deleteOrphan(String objectKey) {
+    try {
+      storage.delete(props.getBucketComplaints(), objectKey);
+    } catch (RuntimeException ex) {
+      log.warn("complaint.photo.orphan_delete_failed key={} reason={}", objectKey, ex.getMessage());
+    }
   }
 
   @Transactional

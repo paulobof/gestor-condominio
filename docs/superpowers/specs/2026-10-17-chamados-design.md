@@ -1,24 +1,28 @@
 # Reclamações (antigo "Chamados") — Design
 
-**Data:** 2026-10-17 (revisado em 2026-12-29)
+**Data:** 2026-10-17 (revisado em 2026-12-30: fase 2 — tudo passa pela síndica)
 **Status:** implementado e em produção. Sem feature flag: o projeto não usa flags, a funcionalidade fica ligada em todos os ambientes.
 **Nome:** a feature nasceu como "Chamados" e hoje se chama **Reclamações** na interface e nas rotas (`/reclamacoes`). O código e o banco continuam com `complaint*`.
 
 ## 1. Objetivo
 
-Moradores registram problemas do prédio (ex.: Manutenção → Pintura) com tipo, subtipo, local, descrição e até 3 fotos. A gestão recebe, analisa, padroniza (edita) e, **semanalmente**, encaminha um lote à síndica. O app gera o texto do lote (envio manual por copiar/colar). Depois a gestão registra o **prazo informado pela síndica**, a **resposta da síndica** e marca como resolvida. Moradores veem um **mural** com o que já foi encaminhado, para dar transparência e evitar duplicatas.
+Moradores registram problemas do prédio (ex.: Manutenção → Pintura) com tipo, subtipo, local, descrição e até 3 fotos. O **Admin de Reclamações** faz a triagem (analisa, ajusta texto/tipo/local, aceita ou recusa) e encaminha as aceitas à **síndica** em lote. **Tudo passa pela síndica**: não há resolver sem encaminhar. A síndica pode agir no app (role Síndico) **ou** a gestão registra por ela ("em nome da síndica") — o app funciona mesmo que a síndica não o use, e a gestão consegue cobrar por WhatsApp. Moradores veem um **mural** com o que já foi encaminhado e as reclamações da própria unidade.
 
 ### Decisões tomadas com o usuário
 
 | Tema | Decisão |
 |---|---|
-| Visibilidade | Mural (moradores com unidade) com reclamações **Encaminhadas/Resolvidas**, sem autor/unidade; cada morador vê as **próprias** em qualquer status |
+| Visibilidade | Mural (moradores com unidade) com reclamações **Encaminhadas/Resolvidas**, sem autor/unidade; cada morador vê as **próprias** e as **da sua unidade** em qualquer status (só o autor edita, cancela, reabre e avalia) |
 | Tipos fora do mural | O tipo do catálogo tem "Aparece no mural" (`show_on_board`). **Convivência** (barulho, uso indevido) **não** aparece no mural; só autor e gestão veem |
 | Autor oculto | Tratar reclamação **não** dá direito a ver quem reclamou: isso exige `COMPLAINT_AUTHOR_VIEW`. A síndica não vê o autor |
 | Tipo/subtipo/local | Cadastráveis pela gestão (tela de catálogo) + complemento livre do local |
-| Encaminhamento | Lote semanal; app gera texto consolidado; envio manual |
+| Encaminhamento | Lote; app gera o texto. **"Enviar para a síndica"** manda por WhatsApp e confirma o lote atomicamente; "Já enviei por fora" continua possível |
+| Síndica | Vê só **Encaminhadas**, sem autor. Aceita com prazo, responde, resolve ou **reprova** (motivo). Pode ser a própria síndica no app ou a gestão em nome dela (registrado no histórico) |
+| Destino da síndica | Usuária ativa com role Síndico e telefone; senão o **"WhatsApp da síndica"** configurado pela gestão (`app_setting`, sem env); sem nenhum, os envios ficam desabilitados com explicação |
+| Cobrança | "Cobrar síndica" por item ou em lote (encaminhadas sem resposta ou com prazo vencido) + alerta diário automático de prazo vencido |
 | Resposta da síndica | **Uma** resposta por reclamação (texto livre, editável após encaminhar), visível aos moradores |
-| Avisos | Grupo de WhatsApp da gestão a cada reclamação nova; WhatsApp ao autor quando ela avança (seção 6) |
+| Morador | Cancela até antes de encaminhar; reabre resolvida/reprovada/recusada com motivo; avalia a solução (1-5 + comentário) |
+| Avisos | Grupo de WhatsApp da gestão a cada reclamação nova/reaberta e no prazo vencido; WhatsApp ao autor ao abrir, aceitar, prazo e finalização (seção 6) |
 | Anti-abuso | No máximo **10** reclamações por usuário em 24h (configurável) |
 
 ### Fora do escopo (YAGNI)
@@ -30,44 +34,63 @@ Moradores registram problemas do prédio (ex.: Manutenção → Pintura) com tip
 ## 2. Fluxo de status
 
 ```
-ABERTA ──► EM ANÁLISE ──► ACEITA ──► ENCAMINHADA ──► RESOLVIDA
-   │            │   ▲         │
-   │            │   └─────────┘ (voltar para análise)
-   └────────────┴─────────────┴──► RECUSADA (motivo obrigatório)
-ABERTA ──► (cancelada pelo autor: soft delete)
+            (morador)                (Admin de Reclamações)                (síndica no app ou gestão por ela)
+  criar ──► ABERTA ──► EM ANÁLISE ──► ACEITA ──► ENCAMINHADA ──┬──► RESOLVIDA ───┐
+              │  ▲          │   ▲        │  (lote / "Enviar      │                 │
+              │  │          │   └────────┘   para a síndica")    └──► REPROVADA ───┤
+              │  │          │  voltar p/ análise                                    │
+              │  │          └──────────┴──► RECUSADA (triagem, motivo) ────────────┤
+              │  │                                                                 │
+              │  └──────────────── REABRIR (autor, motivo; evento REOPENED) ◄──────┘
+              │
+  ABERTA/EM ANÁLISE/ACEITA ──► cancelada pelo autor (soft delete da reclamação e das fotos)
 ```
+
+Em ENCAMINHADA: prazo (aceitar com prazo), resposta e cobranças não mudam o status.
 
 | Status (enum `ComplaintStatus`) | Rótulo na UI | Quem move | Regras |
 |---|---|---|---|
-| `OPEN` | Aberta | morador cria | autor pode editar, anexar fotos e cancelar (soft delete da reclamação e das fotos) |
-| `IN_REVIEW` | Em análise | gestão `startReview()` | gestão pode editar texto, tipo e local |
-| `READY` | Aceita | gestão `markReady()` | aguardando envio à síndica; elegível a lote; pode voltar para `IN_REVIEW` |
-| `FORWARDED` | Encaminhada | gestão via lote `forward(batch)` | aparece no mural (se o tipo vai ao mural); prazo e resposta da síndica |
-| `RESOLVED` | Resolvida | gestão `resolve(note?)` | a partir de `FORWARDED`; terminal |
-| `REJECTED` | Recusada | gestão `reject(reason)` | recusa na triagem, a partir de `OPEN`/`IN_REVIEW`/`READY`; motivo obrigatório (≤500), visível ao autor |
+| `OPEN` | Aberta | morador cria / reabre | autor edita, anexa fotos e cancela |
+| `IN_REVIEW` | Em análise | Admin `startReview()` | gestão edita texto, tipo e local; autor ainda pode cancelar |
+| `READY` | Aceita | Admin `markReady()` ("Aceitar") | aguardando envio à síndica; elegível a lote; pode voltar para `IN_REVIEW`; autor ainda pode cancelar |
+| `FORWARDED` | Encaminhada | lote `forward(batch)` | aparece no mural (se o tipo vai ao mural); a síndica vê e age; prazo, resposta, cobrança |
+| `RESOLVED` | Resolvida | síndica ou gestão por ela `resolve(note?)` | só a partir de `FORWARDED`; autor pode avaliar e reabrir |
+| `DISAPPROVED` | Reprovada | síndica ou gestão por ela `disapprove(reason)` | só a partir de `FORWARDED`; motivo obrigatório (≤500); autor pode reabrir |
+| `REJECTED` | Recusada | Admin `reject(reason)` | recusa na triagem (`OPEN`/`IN_REVIEW`/`READY`); motivo obrigatório; autor pode reabrir |
 
-Transição inválida → `ComplaintException("INVALID_STATE")` → **409**.
+Reabrir (`reopen(reason)`, só autor, de `RESOLVED`/`DISAPPROVED`/`REJECTED`) volta para `OPEN` e limpa prazo, motivos, nota e avaliação (o histórico fica em `complaint_event`). Avaliar (`rate(score, comment?)`, só autor, só `RESOLVED`) é uma por reclamação e editável.
+
+Transição inválida → `ComplaintException("INVALID_STATE")` → **409**. Ação de quem não é o autor (cancelar, reabrir, avaliar) → 404.
 
 ## 3. Modelo de dados
 
-Migrations `V41__complaints.sql`, `V42` (rótulos), `V50__complaint_author_view_permission.sql`, `V51__complaint_type_show_on_board.sql`. Todas expand-only, `-- flyway:transactional=true`, PKs `gen_random_uuid()`. Soft delete (`@SQLDelete` + `@SQLRestriction`) em tudo, exceto `complaint_event` (log imutável).
+Migrations `V41__complaints.sql`, `V42` (rótulos), `V50__complaint_author_view_permission.sql`, `V51__complaint_type_show_on_board.sql`, `V52__complaints_phase2.sql`. Todas expand-only, `-- flyway:transactional=true`, PKs `gen_random_uuid()`. Soft delete (`@SQLDelete` + `@SQLRestriction`) em tudo, exceto `complaint_event` (log imutável).
 
 - **`complaint_type`**: `name` (único entre não-deletados), `active`, `sort_order`, **`show_on_board boolean not null default true`**.
 - **`complaint_subtype`**, **`complaint_location`**: `name`, `active`, `sort_order`.
-- **`complaint`**: `code` (sequence, `#123`), `author_user_id`, `author_unit_id`, `type_id`, `subtype_id`, `location_id`, `location_detail`, `description`, `status`, `due_date`, `rejection_reason`, `resolution_note`, `syndic_response`, `syndic_response_at`, `batch_id`, `forwarded_at`, `resolved_at`, `version` (otimista).
+- **`complaint`**: `code` (sequence, `#123`), `author_user_id`, `author_unit_id`, `type_id`, `subtype_id`, `location_id`, `location_detail`, `description`, `status`, `due_date`, `rejection_reason`, `resolution_note`, `syndic_response`, `syndic_response_at`, `batch_id`, `forwarded_at`, `resolved_at`, `version` (otimista); fase 2: `disapproval_reason`, `reopen_reason`, `rating_score` (1-5), `rating_comment`, `rated_at`, `last_charged_at`.
 - **`complaint_photo`**: `complaint_id`, `object_key`, `content_type`, `size_bytes`, `ordering` (único por reclamação entre não-deletadas). Máx. 3.
 - **`complaint_batch`**: `sent_by_user_id`, `sent_at`, `rendered_text`, `complaint_count`.
-- **`complaint_event`**: `actor_user_id`, `kind` (`CREATED`, `EDITED`, `STATUS_CHANGED`, `DUE_DATE_SET`, `RESPONSE_SET`, `PHOTO_ADDED`, `PHOTO_REMOVED`, `CANCELLED`), `from_value`, `to_value`. Nunca PII em `from/to`.
+- **`complaint_event`**: `actor_user_id`, `kind` (`CREATED`, `EDITED`, `STATUS_CHANGED`, `DUE_DATE_SET`, `RESPONSE_SET`, `PHOTO_ADDED`, `PHOTO_REMOVED`, `CANCELLED`, `REOPENED`, `RATED`, `CHARGED`), `from_value`, `to_value`, **`on_behalf_of_syndic`** (ação da síndica registrada pela gestão). Nunca PII em `from/to`.
+- **`app_setting`** (genérica, soft delete): `key` único, `value`, `updated_by_user_id`. Chaves: `complaints.syndic_whatsapp` (WhatsApp da síndica, só dígitos) e `complaints.overdue_alert.last_date` (marca do alerta diário).
 
 Seed do catálogo: Manutenção, Limpeza, Segurança, **Convivência (fora do mural)**, Outros; locais Torre 1..3, Garagem etc. Desativar item **não altera** reclamações existentes.
 
 ## 4. Permissões
 
-| Permission | O que libera | Roles |
-|---|---|---|
-| `COMPLAINT_MANAGE` | fila de gestão, análise, edição, recusa, lote, prazo, resposta, resolução | Administrador (role 1), Gestor de Reclamações |
-| `COMPLAINT_CATALOG_MANAGE` | catálogo | Administrador, Gestor de Reclamações |
-| `COMPLAINT_AUTHOR_VIEW` | ver nome/unidade do autor na gestão | Administrador, Gestor de Reclamações. **Síndico não** |
+| Permission | O que libera |
+|---|---|
+| `COMPLAINT_MANAGE` | fila, triagem, edição, recusa, lote, "Enviar para a síndica", cobrar, registrar pela síndica (prazo, resposta, resolver, reprovar), configurar o WhatsApp da síndica |
+| `COMPLAINT_CATALOG_MANAGE` | catálogo |
+| `COMPLAINT_AUTHOR_VIEW` | ver nome/unidade do autor na gestão |
+| `COMPLAINT_RESPOND` (V52) | tela da síndica: só encaminhadas, sem autor; aceitar com prazo, responder, resolver, reprovar |
+
+| Role | Permissions de reclamação |
+|---|---|
+| Administrador (`MANAGER`, role 1) | todas (`MANAGE`, `CATALOG_MANAGE`, `AUTHOR_VIEW`, `RESPOND`) |
+| **Admin de Reclamações** (`COMPLAINT_MANAGER`, role 10; antes "Gestor de Reclamações") | `MANAGE`, `CATALOG_MANAGE`, `AUTHOR_VIEW` |
+| Síndico (`SYNDIC`, role 12) | `RESPOND` (**não** vê o autor) |
+| Morador | abrir/acompanhar (precisa de unidade) |
 
 - Abrir reclamação e ver o mural: autenticado **com unidade vinculada** (sem unidade → 403 `NO_UNIT`). O botão "Nova reclamação" só aparece para quem tem unidade; a rota direta sem unidade mostra uma mensagem.
 - Sempre `hasAuthority(...)`, nunca `hasRole`.
@@ -84,12 +107,15 @@ Seed do catálogo: Manutenção, Limpeza, Segurança, **Convivência (fora do mu
 | DELETE | `/{id}/photos/{photoId}` | só autor, só `OPEN` |
 | GET | `/{id}/photos/{photoId}/url` | URL assinada; mesma regra de visibilidade do detalhe |
 | GET | `/mine` | do autor, todos os status |
-| GET | `/{id}` | detalhe: autor, gestão, ou morador com unidade se está no mural |
+| GET | `/unit` | da unidade do leitor (todos os moradores), todos os status |
+| GET | `/{id}` | detalhe: autor, mesma unidade, gestão, ou morador com unidade se está no mural |
 | PUT | `/{id}` | edita; só autor, só `OPEN` |
-| DELETE | `/{id}` | cancela; só autor, só `OPEN` |
+| DELETE | `/{id}` | cancela; só autor, `OPEN`/`IN_REVIEW`/`READY` |
+| POST | `/{id}/reopen` | `{reason}`; só autor; `RESOLVED`/`DISAPPROVED`/`REJECTED` → `OPEN` |
+| PUT | `/{id}/rating` | `{score 1-5, comment?}`; só autor; só `RESOLVED` |
 | GET | `/board` | mural: `FORWARDED` + `RESOLVED` de tipos com `show_on_board`, filtros `typeId`, `locationId`, `status` |
 
-O `ComplaintView` **não contém** autor nem unidade. Reclamação alheia fora do mural (inclusive de tipo oculto) → 404.
+O `ComplaintView` **não contém** autor nem unidade (traz `mine` = o leitor é o autor). A avaliação só vem para o autor e para gestão/síndica. Reclamação de outra unidade fora do mural (inclusive de tipo oculto) → 404 (teste de IDOR).
 
 ### Gestão — `/api/admin/complaints` (`COMPLAINT_MANAGE`)
 
@@ -102,10 +128,27 @@ O `ComplaintView` **não contém** autor nem unidade. Reclamação alheia fora d
 | POST | `/{id}/reject` | `{reason}` |
 | PUT | `/{id}/due-date` | `{dueDate}`; só `FORWARDED`, não no passado |
 | PUT | `/{id}/response` | `{text}`; `FORWARDED`/`RESOLVED` |
-| POST | `/{id}/resolve` | `{note?}` |
+| POST | `/{id}/resolve` | `{note?}` (em nome da síndica) |
+| POST | `/{id}/disapprove` | `{reason}`; só `FORWARDED` (em nome da síndica) |
 | POST | `/batches/preview` | `{ids}` → texto (não persiste) |
 | POST | `/batches` | cria o lote, todos `READY → FORWARDED` numa transação (texto desatualizado → 409 `BATCH_STALE`) |
 | GET | `/batches` | histórico de lotes |
+| GET/PUT | `/syndic/contact` | destino efetivo (`USER`/`SETTING`/`NONE`, mascarado) e o "WhatsApp da síndica" `{phone}` (vazio limpa) |
+| POST | `/syndic/send-batch` | `{ids, expectedText}`: confirma o lote **e** envia o texto por WhatsApp na mesma transação; texto desatualizado → 409 `BATCH_STALE` e nada é gravado nem enviado; sem destino → 422 `NO_SYNDIC_CONTACT` |
+| POST | `/syndic/charge` | `{ids}`: cobra a síndica (só `FORWARDED` sem resposta ou com prazo vencido; senão 409, nada muda); evento `CHARGED` + `last_charged_at`; uma mensagem com a lista |
+
+Prazo, resposta, resolver e reprovar feitos pela gestão ficam com `on_behalf_of_syndic = true` no histórico ("em nome da síndica").
+
+### Síndica — `/api/syndic/complaints` (`COMPLAINT_RESPOND`)
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET | `/` | só `FORWARDED`, paginado, sem autor |
+| GET | `/{id}` | detalhe; fora de `FORWARDED` → 404 |
+| PUT | `/{id}/due-date` | aceitar com prazo |
+| PUT | `/{id}/response` | resposta |
+| POST | `/{id}/resolve` | `{note?}` |
+| POST | `/{id}/disapprove` | `{reason}` |
 
 `authorName` e `unitCode` (fila e detalhe) só vêm para quem tem `COMPLAINT_AUTHOR_VIEW`; sem ela vêm nulos e, no histórico, os eventos do próprio autor vêm sem `actorName` (só `byAuthor: true`; a UI mostra "morador (anônimo)"). A redação é feita no service, não na UI. O texto do lote não tem autor nem unidade.
 
@@ -115,7 +158,7 @@ CRUD de tipos/subtipos/locais (listar com inativos, criar, renomear, reordenar, 
 
 ### Erros (`GlobalExceptionHandler`)
 
-`NOT_FOUND` 404 · `FORBIDDEN`/`NO_UNIT` 403 · `INVALID_STATE`/`DUPLICATE_NAME`/`BATCH_STALE` 409 · `CATALOG_INVALID` 422 · `DAILY_LIMIT` 429 · demais 400.
+`NOT_FOUND` 404 · `FORBIDDEN`/`NO_UNIT` 403 · `INVALID_STATE`/`DUPLICATE_NAME`/`BATCH_STALE` 409 · `CATALOG_INVALID`/`NO_SYNDIC_CONTACT` 422 · `DAILY_LIMIT` 429 · demais 400.
 
 ## 6. Notificações (WhatsApp, sempre via outbox + retry)
 
@@ -125,6 +168,8 @@ Texto renderizado no backend (`WhatsAppMessageRenderer`), envio em `@Transaction
 
 `🟢 [PRD] Criado · Reclamação: '#123 · Manutenção / Pintura · Torre 2'` + link `/admin/reclamacoes/{id}`.
 
+Também: reaberta pelo autor (`✏️ … Reclamação reaberta: '#123'` + link) e o alerta diário de prazo vencido (`⏰ [PRD] Alerta · Reclamações com prazo vencido: '#12, #15'` + link `/admin/reclamacoes`).
+
 **Autor** — só com opt-in de WhatsApp (`user.whatsapp_opt_in`) e telefone; sem isso não envia e não dá erro:
 
 | Evento | Template |
@@ -132,17 +177,29 @@ Texto renderizado no backend (`WhatsAppMessageRenderer`), envio em `@Transaction
 | abriu | `COMPLAINT_RECEIVED` — "Recebemos a sua reclamação #N…" |
 | aceita na triagem (`READY`) | `COMPLAINT_ACCEPTED` — "…foi aceita e será levada à síndica." |
 | prazo definido/alterado | `COMPLAINT_DUE_DATE` — "…tem prazo previsto para dd/MM/aaaa." |
-| resolvida | `COMPLAINT_RESOLVED` — com a observação, se houver |
-| recusada na triagem | `COMPLAINT_REJECTED` — com o motivo |
+| finalizada: resolvida | `COMPLAINT_RESOLVED` — com a observação, se houver |
+| finalizada: reprovada pela síndica | `COMPLAINT_DISAPPROVED` — com o motivo e convite a reabrir |
+| finalizada: recusada na triagem | `COMPLAINT_REJECTED` — com o motivo |
 
 Não há mensagem em "encaminhada" nem em "resposta registrada" isolada.
 
+**Síndica** (destino da seção 1; não depende de opt-in — é mensagem de trabalho). Sempre sem autor e sem unidade, só código, tipo/subtipo, local e prazo. Se o destino é a síndica no app, a mensagem termina com o link `/sindica/reclamacoes`; se é o número avulso, pede retorno por WhatsApp.
+
+| Evento | Template |
+|---|---|
+| "Enviar para a síndica" | `COMPLAINT_SYNDIC_BATCH` — o texto do lote |
+| "Cobrar síndica" | `COMPLAINT_SYNDIC_CHARGE` — "…estas reclamações aguardam o seu retorno:" + lista |
+| prazo vencido (diário) | `COMPLAINT_SYNDIC_OVERDUE` — "…estão com o prazo vencido e ainda não foram resolvidas:" + lista |
+
+**Alerta diário de prazo vencido** — `ComplaintOverdueScheduler`, 08:00 `America/Sao_Paulo`, com o `Clock` do projeto. Encaminhadas com `due_date` < hoje. Idempotente: a marca `complaints.overdue_alert.last_date` é lida com `SELECT … FOR UPDATE` e gravada na mesma transação; segunda execução no mesmo dia não envia nada.
+
 ## 7. Backend — componentes
 
-Pacote `feature/complaint` (+ `catalog`, `batch`, `notify`):
+Pacote `feature/complaint` (+ `catalog`, `batch`, `notify`, `syndic`) e `feature/setting` (`AppSetting`):
 
 - **`Complaint`** (domínio rico): transições, `isVisibleTo(user, unit, canManage, typeOnBoard)`, eventos.
-- **`ComplaintService`**, **`ComplaintAdminService`**, **`ComplaintBatchService`**, **`ComplaintCatalogService`** — `@Transactional` só aqui.
+- **`ComplaintService`**, **`ComplaintAdminService`**, **`SyndicComplaintService`** (síndica no app), **`ComplaintBatchService`**, **`ComplaintCatalogService`** — `@Transactional` só aqui.
+- **`syndic/`**: `SyndicContactService` (destino: usuária Síndico via JdbcTemplate com filtro manual de `deleted_at`, senão `app_setting`), `SyndicDispatchService` (enviar lote, cobrar, alerta diário), `SyndicWhatsAppListener` (outbox, after-commit), `ComplaintOverdueScheduler`.
 - **`ComplaintPhotoService`** + **`ComplaintPhotoPersister`**: upload ao MinIO **fora** da transação; a gravação trava a reclamação (`SELECT … FOR UPDATE`) e reconfere autor/status/limite de 3 (seguro contra uploads paralelos). Falha ao gravar depois do upload → apaga o objeto do MinIO (compensação). Cancelar faz soft delete das linhas de foto (o arquivo fica, como em classificados).
 - **Limite diário**: `app.complaints.max-per-day` (env `APP_COMPLAINTS_MAX_PER_DAY`, default 10), contando as criadas nas últimas 24h **incluindo canceladas** (query nativa proposital, para abrir-e-cancelar não driblar o limite).
 - **`ComplaintBatchTextRenderer`**: texto do lote agrupado por tipo, sem autor/unidade, data em `America/Sao_Paulo`.
@@ -150,11 +207,12 @@ Pacote `feature/complaint` (+ `catalog`, `batch`, `notify`):
 
 ## 8. Frontend — `features/complaints`
 
-- **`/reclamacoes`** — abas Mural e Minhas reclamações; "Nova reclamação" só para quem tem unidade. Filtro de tipo do mural não lista tipos fora do mural.
+- **`/reclamacoes`** — abas Mural, Minhas reclamações e Da minha unidade (esta só com unidade); "Nova reclamação" só para quem tem unidade. Filtro de tipo do mural não lista tipos fora do mural.
 - **`/reclamacoes/nova`**, **`/reclamacoes/:id/editar`** — selects encadeados, complemento, descrição, até 3 fotos comprimidas no cliente. Se o tipo não vai ao mural: "Esta reclamação não aparece no mural do prédio."
-- **`/reclamacoes/:id`** — detalhe.
-- **`/admin/reclamacoes`** — fila; detalhe com edição, ações e histórico; autor só aparece se vier na resposta.
-- **`/admin/reclamacoes/encaminhar`** — gerar texto, copiar, confirmar lote; histórico.
+- **`/reclamacoes/:id`** — detalhe; o autor cancela (até Aceita), reabre com motivo e avalia (1-5); vizinhos só leem.
+- **`/admin/reclamacoes`** — fila (abas incluem Reprovadas); em Encaminhadas, "última cobrança em" e "Cobrar síndica (N)" em lote. Detalhe com edição, ações, registro em nome da síndica (prazo, resposta, resolver, reprovar), "Cobrar síndica", avaliação e histórico (marca "em nome da síndica"); autor só aparece se vier na resposta.
+- **`/admin/reclamacoes/encaminhar`** — gerar texto, copiar, **Enviar para a síndica** (desabilitado com explicação sem destino) ou "Já enviei por fora: confirmar"; card "Destino na síndica" com o WhatsApp da síndica; histórico.
+- **`/sindica/reclamacoes`** e **`/sindica/reclamacoes/:id`** — tela da síndica (`COMPLAINT_RESPOND`): só encaminhadas; aceitar com prazo, responder, resolver, reprovar.
 - **`/admin/reclamacoes/catalogo`** — tipos (com "Aparece no mural"), subtipos e locais.
 
 ## 9. Testes
@@ -165,6 +223,6 @@ Domínio (`ComplaintTest`), services (Mockito), web (`@WebMvcTest` + `MockAuth`:
 
 - **Spoofing/Elevation**: autoria vem do token; ações de gestão por permission.
 - **Tampering**: autor só edita em `OPEN`; edições da gestão geram evento.
-- **Repudiation**: `complaint_event` + `complaint_batch.sent_by_user_id`.
-- **Information disclosure**: mural e texto do lote sem autor/unidade; autor só com `COMPLAINT_AUTHOR_VIEW` (redação no service, inclusive no histórico); tipos fora do mural → 404 para terceiros; URL de foto assinada e curta; avisos de WhatsApp sem descrição nem dados do autor.
+- **Repudiation**: `complaint_event` (com `on_behalf_of_syndic`) + `complaint_batch.sent_by_user_id`.
+- **Information disclosure**: mural, tela da síndica e mensagens à síndica sem autor/unidade; telefone da síndica mascarado na tela e nunca em log; outra unidade → 404; autor só com `COMPLAINT_AUTHOR_VIEW` (redação no service, inclusive no histórico); tipos fora do mural → 404 para terceiros; URL de foto assinada e curta; avisos de WhatsApp sem descrição nem dados do autor.
 - **DoS**: 3 fotos × 1MB; 10 reclamações/24h por usuário; rate limit existente.

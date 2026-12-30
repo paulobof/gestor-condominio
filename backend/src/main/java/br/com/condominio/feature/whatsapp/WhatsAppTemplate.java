@@ -27,5 +27,18 @@ public enum WhatsAppTemplate {
    * Convite de primeiro acesso (cadastro feito pelo master/admin): link para a pessoa criar a
    * própria senha. Espera data: {@code {greetingName (pode ser vazio), link, ttlHours}}.
    */
-  ACCOUNT_INVITE
+  ACCOUNT_INVITE,
+  /** Reclamação recebida. Espera: {@code {greetingName?, code, link}}. */
+  COMPLAINT_RECEIVED,
+  /**
+   * Reclamação aceita na triagem, será levada à síndica. Espera: {@code {greetingName?, code,
+   * link}}.
+   */
+  COMPLAINT_ACCEPTED,
+  /** Prazo definido/alterado. Espera: {@code {greetingName?, code, dueDate (dd/MM/yyyy), link}}. */
+  COMPLAINT_DUE_DATE,
+  /** Reclamação resolvida. Espera: {@code {greetingName?, code, note?, link}}. */
+  COMPLAINT_RESOLVED,
+  /** Reclamação recusada na triagem. Espera: {@code {greetingName?, code, reason, link}}. */
+  COMPLAINT_REJECTED
 }

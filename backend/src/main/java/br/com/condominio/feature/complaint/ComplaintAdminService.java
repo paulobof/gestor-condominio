@@ -2,6 +2,8 @@ package br.com.condominio.feature.complaint;
 
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.*;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotice.Kind;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.feature.unit.Unit;
 import br.com.condominio.feature.unit.UnitRepository;
 import br.com.condominio.feature.user.User;
@@ -38,6 +40,7 @@ public class ComplaintAdminService {
   private final UserRepository users;
   private final UnitRepository units;
   private final Clock clock;
+  private final ComplaintAuthorNotifier authorNotifier;
 
   static Set<ComplaintStatus> effectiveStatuses(Set<ComplaintStatus> requested) {
     return requested == null || requested.isEmpty() ? PENDING : requested;
@@ -85,7 +88,12 @@ public class ComplaintAdminService {
 
   @Transactional
   public ComplaintAdminDetailView markReady(UUID id, UUID actor) {
-    return act(id, c -> c.markReady(actor));
+    return act(
+        id,
+        c -> {
+          c.markReady(actor);
+          authorNotifier.notify(c, Kind.ACCEPTED);
+        });
   }
 
   @Transactional
@@ -95,7 +103,12 @@ public class ComplaintAdminService {
 
   @Transactional
   public ComplaintAdminDetailView reject(UUID id, UUID actor, String reason) {
-    return act(id, c -> c.reject(actor, reason));
+    return act(
+        id,
+        c -> {
+          c.reject(actor, reason);
+          authorNotifier.notify(c, Kind.REJECTED, c.getRejectionReason());
+        });
   }
 
   @Transactional
@@ -111,7 +124,12 @@ public class ComplaintAdminService {
   @Transactional
   public ComplaintAdminDetailView setDueDate(UUID id, UUID actor, LocalDate due) {
     LocalDate today = LocalDate.ofInstant(clock.now(), ZONE);
-    return act(id, c -> c.setDueDate(actor, due, today));
+    return act(
+        id,
+        c -> {
+          c.setDueDate(actor, due, today);
+          authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
+        });
   }
 
   @Transactional
@@ -121,7 +139,12 @@ public class ComplaintAdminService {
 
   @Transactional
   public ComplaintAdminDetailView resolve(UUID id, UUID actor, String note) {
-    return act(id, c -> c.resolve(actor, note, clock.now()));
+    return act(
+        id,
+        c -> {
+          c.resolve(actor, note, clock.now());
+          authorNotifier.notify(c, Kind.RESOLVED, c.getResolutionNote());
+        });
   }
 
   private ComplaintAdminDetailView act(UUID id, Consumer<Complaint> action) {

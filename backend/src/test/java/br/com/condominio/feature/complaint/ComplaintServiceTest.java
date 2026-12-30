@@ -9,6 +9,8 @@ import static org.mockito.Mockito.*;
 import br.com.condominio.feature.activity.ActivityAction;
 import br.com.condominio.feature.activity.ActivityNotifier;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotice;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.shared.time.Clock;
 import br.com.condominio.shared.web.FrontendLinks;
 import java.time.Duration;
@@ -35,6 +37,7 @@ class ComplaintServiceTest {
   private Clock clock;
   private ActivityNotifier activity;
   private FrontendLinks links;
+  private ComplaintAuthorNotifier authorNotifier;
   private final Instant now = Instant.parse("2026-12-29T15:00:00Z");
   private ComplaintService service;
 
@@ -53,11 +56,13 @@ class ComplaintServiceTest {
     clock = mock(Clock.class);
     when(clock.now()).thenReturn(now);
     activity = mock(ActivityNotifier.class);
+    authorNotifier = mock(ComplaintAuthorNotifier.class);
     when(views.toView(any(Complaint.class), any()))
         .thenReturn(ComplaintControllerWebTest.view(ComplaintStatus.OPEN));
     links = mock(FrontendLinks.class);
     service =
-        new ComplaintService(repo, catalog, events, views, photos, props, clock, activity, links);
+        new ComplaintService(
+            repo, catalog, events, views, photos, props, clock, activity, links, authorNotifier);
     // simula o UUID que o Hibernate atribui no persist
     when(repo.saveAndFlush(any(Complaint.class)))
         .thenAnswer(
@@ -132,7 +137,13 @@ class ComplaintServiceTest {
   @Test
   void create_rejected_doesNotAlert() {
     assertThatThrownBy(() -> service.create(author, null, fields()));
-    verifyNoInteractions(activity);
+    verifyNoInteractions(activity, authorNotifier);
+  }
+
+  @Test
+  void create_confirmsReceiptToAuthor() {
+    service.create(author, unit, fields());
+    verify(authorNotifier).notify(any(Complaint.class), eq(ComplaintAuthorNotice.Kind.RECEIVED));
   }
 
   @Test

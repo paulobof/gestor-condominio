@@ -143,4 +143,72 @@ class WhatsAppMessageRendererTest {
         .isInstanceOf(WhatsAppSendException.class)
         .hasMessageContaining("link");
   }
+
+  @Test
+  void complaintReceived_textoExato() {
+    String msg =
+        renderer.render(
+            WhatsAppTemplate.COMPLAINT_RECEIVED,
+            Map.of("greetingName", "Ana", "code", 42, "link", "https://app/reclamacoes/x"));
+    assertThat(msg)
+        .isEqualTo(
+            "Olá, Ana! 📝\n\nRecebemos a sua reclamação #42. A gestão vai analisar e avisamos"
+                + " você por aqui.\n\nAcompanhe: https://app/reclamacoes/x");
+  }
+
+  @Test
+  void complaintAccepted_semNome() {
+    String msg =
+        renderer.render(
+            WhatsAppTemplate.COMPLAINT_ACCEPTED, Map.of("code", 42, "link", "https://app/r/x"));
+    assertThat(msg)
+        .isEqualTo(
+            "Olá! 👍\n\nA sua reclamação #42 foi aceita e será levada à síndica.\n\n"
+                + "Acompanhe: https://app/r/x");
+  }
+
+  @Test
+  void complaintDueDate_comData() {
+    String msg =
+        renderer.render(
+            WhatsAppTemplate.COMPLAINT_DUE_DATE,
+            Map.of("code", 42, "dueDate", "15/01/2027", "link", "https://app/r/x"));
+    assertThat(msg)
+        .isEqualTo(
+            "Olá! 📅\n\nA sua reclamação #42 tem prazo previsto para 15/01/2027.\n\n"
+                + "Acompanhe: https://app/r/x");
+  }
+
+  @Test
+  void complaintResolved_comESemNota() {
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_RESOLVED,
+                Map.of("code", 42, "note", "Lâmpada trocada", "link", "https://app/r/x")))
+        .isEqualTo(
+            "Olá! ✅\n\nA sua reclamação #42 foi resolvida.\n\nObservação: Lâmpada trocada"
+                + "\n\nVeja os detalhes: https://app/r/x");
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_RESOLVED, Map.of("code", 42, "link", "https://app/r/x")))
+        .isEqualTo(
+            "Olá! ✅\n\nA sua reclamação #42 foi resolvida.\n\nVeja os detalhes: https://app/r/x");
+  }
+
+  @Test
+  void complaintRejected_comMotivo_eSemMotivoFalha() {
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.COMPLAINT_REJECTED,
+                Map.of("code", 42, "reason", "Duplicada da #40", "link", "https://app/r/x")))
+        .isEqualTo(
+            "Olá!\n\nA sua reclamação #42 foi recusada na análise.\n\nMotivo: Duplicada da #40"
+                + "\n\nVeja os detalhes: https://app/r/x");
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    WhatsAppTemplate.COMPLAINT_REJECTED,
+                    Map.of("code", 42, "link", "https://app/r/x")))
+        .isInstanceOf(WhatsAppSendException.class);
+  }
 }

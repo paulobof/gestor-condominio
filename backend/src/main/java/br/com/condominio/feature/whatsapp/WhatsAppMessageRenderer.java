@@ -83,6 +83,51 @@ public class WhatsAppMessageRenderer {
               + req(d, "link", template)
               + "\n\n"
               + "Se o link expirar, peça um novo a quem fez o seu cadastro.";
+      case COMPLAINT_RECEIVED ->
+          greeting(d)
+              + " 📝\n\n"
+              + "Recebemos a sua reclamação #"
+              + req(d, "code", template)
+              + ". A gestão vai analisar e avisamos você por aqui.\n\n"
+              + "Acompanhe: "
+              + req(d, "link", template);
+      case COMPLAINT_ACCEPTED ->
+          greeting(d)
+              + " 👍\n\n"
+              + "A sua reclamação #"
+              + req(d, "code", template)
+              + " foi aceita e será levada à síndica.\n\n"
+              + "Acompanhe: "
+              + req(d, "link", template);
+      case COMPLAINT_DUE_DATE ->
+          greeting(d)
+              + " 📅\n\n"
+              + "A sua reclamação #"
+              + req(d, "code", template)
+              + " tem prazo previsto para "
+              + req(d, "dueDate", template)
+              + ".\n\n"
+              + "Acompanhe: "
+              + req(d, "link", template);
+      case COMPLAINT_RESOLVED ->
+          greeting(d)
+              + " ✅\n\n"
+              + "A sua reclamação #"
+              + req(d, "code", template)
+              + " foi resolvida."
+              + optional(d, "note", "\n\nObservação: ")
+              + "\n\nVeja os detalhes: "
+              + req(d, "link", template);
+      case COMPLAINT_REJECTED ->
+          greeting(d)
+              + "\n\n"
+              + "A sua reclamação #"
+              + req(d, "code", template)
+              + " foi recusada na análise.\n\n"
+              + "Motivo: "
+              + req(d, "reason", template)
+              + "\n\nVeja os detalhes: "
+              + req(d, "link", template);
     };
   }
 
@@ -91,6 +136,13 @@ public class WhatsAppMessageRenderer {
     Object name = data.get("greetingName");
     String n = name == null ? "" : String.valueOf(name).trim();
     return n.isEmpty() ? "Olá!" : "Olá, " + n + "!";
+  }
+
+  /** Trecho opcional: {@code prefix + valor}, ou vazio quando o campo falta ou está em branco. */
+  private static String optional(Map<String, Object> data, String key, String prefix) {
+    Object v = data.get(key);
+    String s = v == null ? "" : String.valueOf(v).strip();
+    return s.isEmpty() ? "" : prefix + s;
   }
 
   private static String req(Map<String, Object> data, String key, WhatsAppTemplate template) {

@@ -4,6 +4,8 @@ import br.com.condominio.feature.activity.ActivityAction;
 import br.com.condominio.feature.activity.ActivityNotifier;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotice;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.shared.time.Clock;
 import br.com.condominio.shared.web.FrontendLinks;
 import java.time.Duration;
@@ -31,6 +33,7 @@ public class ComplaintService {
   private final Clock clock;
   private final ActivityNotifier activity;
   private final FrontendLinks links;
+  private final ComplaintAuthorNotifier authorNotifier;
 
   /** saveAndFlush: o {@code code} vem da sequence no INSERT e precisa estar na resposta. */
   @Transactional
@@ -45,6 +48,7 @@ public class ComplaintService {
     events.flush(c);
     ComplaintView view = views.toView(c, userId);
     alertManagement(view);
+    authorNotifier.notify(c, ComplaintAuthorNotice.Kind.RECEIVED);
     return view;
   }
 

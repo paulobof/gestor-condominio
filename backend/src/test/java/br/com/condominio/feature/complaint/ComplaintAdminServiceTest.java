@@ -7,6 +7,8 @@ import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotice.Kind;
+import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.feature.unit.UnitRepository;
 import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.time.Clock;
@@ -35,6 +37,7 @@ class ComplaintAdminServiceTest {
   private UserRepository users;
   private UnitRepository units;
   private Clock clock;
+  private ComplaintAuthorNotifier authorNotifier;
   private ComplaintAdminService service;
 
   private final UUID admin = UUID.randomUUID();
@@ -50,8 +53,10 @@ class ComplaintAdminServiceTest {
     users = mock(UserRepository.class);
     units = mock(UnitRepository.class);
     clock = mock(Clock.class);
+    authorNotifier = mock(ComplaintAuthorNotifier.class);
     service =
-        new ComplaintAdminService(repo, catalog, events, eventRepo, views, users, units, clock);
+        new ComplaintAdminService(
+            repo, catalog, events, eventRepo, views, users, units, clock, authorNotifier);
     when(views.toView(any(), any())).thenReturn(mock(ComplaintView.class));
     when(views.toViews(any(), any())).thenReturn(List.of());
     when(users.findAllById(any())).thenReturn(List.of());
@@ -202,5 +207,50 @@ class ComplaintAdminServiceTest {
     assertThat(c.getSyndicResponse()).isEqualTo("Pintor vem dia 30.");
     assertThat(c.getSyndicResponseAt()).isEqualTo(now);
     verify(events).flush(c);
+  }
+
+  @Test
+  void markReady_tellsAuthorItWasAccepted() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    service.markReady(c.getId(), admin);
+    verify(authorNotifier).notify(c, Kind.ACCEPTED);
+  }
+
+  @Test
+  void reject_tellsAuthorWithReason() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    service.reject(c.getId(), admin, "  Duplicada da #40 ");
+    verify(authorNotifier).notify(c, Kind.REJECTED, "Duplicada da #40");
+  }
+
+  @Test
+  void setDueDate_tellsAuthorWithDate() {
+    when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 15));
+    verify(authorNotifier).notify(c, Kind.DUE_DATE_SET, "2027-01-15");
+  }
+
+  @Test
+  void resolve_tellsAuthorWithNote() {
+    when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    service.resolve(c.getId(), admin, "Trocada");
+    verify(authorNotifier).notify(c, Kind.RESOLVED, "Trocada");
+  }
+
+  @Test
+  void invalidTransition_doesNotNotify() {
+    Complaint c = persisted(ComplaintStatus.OPEN);
+    assertThatThrownBy(() -> service.resolve(c.getId(), admin, null));
+    verifyNoInteractions(authorNotifier);
+  }
+
+  @Test
+  void startReviewAndResponse_doNotNotify() {
+    when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
+    service.startReview(persisted(ComplaintStatus.OPEN).getId(), admin);
+    service.setSyndicResponse(persisted(ComplaintStatus.FORWARDED).getId(), admin, "Ok");
+    verifyNoInteractions(authorNotifier);
   }
 }

@@ -4,7 +4,9 @@ FROM eclipse-temurin:21-jdk-alpine AS builder
 WORKDIR /workspace
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -q -B dependency:go-offline
+# "resolve" e nao "go-offline": este ignora o dependencyManagement e, com os intervalos de versao da
+# lib de WebAuthn, vai atras de SNAPSHOTs que nao existem.
+RUN chmod +x mvnw && ./mvnw -q -B dependency:resolve dependency:resolve-plugins
 COPY src ./src
 RUN ./mvnw -q -B clean package -DskipTests
 

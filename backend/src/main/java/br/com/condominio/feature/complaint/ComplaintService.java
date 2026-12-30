@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
@@ -111,6 +112,7 @@ public class ComplaintService {
     }
     Specification<Complaint> spec =
         Specification.where(ComplaintSpecs.statusIn(status == null ? BOARD : Set.of(status)))
+            .and(ComplaintSpecs.typeShownOnBoard())
             .and(ComplaintSpecs.typeIs(typeId))
             .and(ComplaintSpecs.locationIs(locationId));
     PageRequest pr =
@@ -126,7 +128,8 @@ public class ComplaintService {
 
   @Transactional(readOnly = true)
   public ComplaintView get(UUID id, UUID userId, UUID unitId, boolean canManage) {
-    Complaint c = requireVisible(repo.findById(id), userId, unitId, canManage);
+    Complaint c =
+        requireVisible(repo.findById(id), userId, unitId, canManage, catalog::isShownOnBoard);
     return views.toView(c, userId);
   }
 
@@ -158,9 +161,16 @@ public class ComplaintService {
    * o chamado existe, para não vazar existência; com unidade, chamado fora do mural → 404.
    */
   static Complaint requireVisible(
-      Optional<Complaint> found, UUID userId, UUID unitId, boolean canManage) {
+      Optional<Complaint> found,
+      UUID userId,
+      UUID unitId,
+      boolean canManage,
+      Predicate<UUID> typeShownOnBoard) {
     Complaint c = found.orElse(null);
-    if (c != null && c.isVisibleTo(userId, unitId, canManage)) return c;
+    if (c != null
+        && c.isVisibleTo(userId, unitId, canManage, typeShownOnBoard.test(c.getTypeId()))) {
+      return c;
+    }
     if (unitId == null && !canManage) {
       throw new ComplaintException("NO_UNIT", "O mural é exclusivo para moradores.");
     }

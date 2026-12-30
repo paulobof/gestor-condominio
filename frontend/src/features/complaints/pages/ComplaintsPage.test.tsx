@@ -87,6 +87,34 @@ describe('ComplaintsPage', () => {
     });
   });
 
+  it('filtro de tipo do mural não lista tipos que não vão ao mural', async () => {
+    vi.mocked(getCatalog).mockResolvedValue({
+      types: [
+        {
+          id: 't1',
+          name: 'Manutenção',
+          active: true,
+          sortOrder: 1,
+          showOnBoard: true,
+          subtypes: [],
+        },
+        {
+          id: 't9',
+          name: 'Convivência',
+          active: true,
+          sortOrder: 4,
+          showOnBoard: false,
+          subtypes: [],
+        },
+      ],
+      locations: [],
+    });
+    renderPage();
+    const select = screen.getByLabelText('Tipo');
+    expect(await within(select).findByRole('option', { name: 'Manutenção' })).toBeInTheDocument();
+    expect(within(select).queryByRole('option', { name: 'Convivência' })).toBeNull();
+  });
+
   it('tem link para nova reclamação', async () => {
     renderPage();
     expect(screen.getByRole('link', { name: /nova reclamação/i })).toHaveAttribute(

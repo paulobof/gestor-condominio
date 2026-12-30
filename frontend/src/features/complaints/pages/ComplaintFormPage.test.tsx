@@ -37,6 +37,7 @@ const CATALOG = {
       name: 'Manutenção',
       active: true,
       sortOrder: 1,
+      showOnBoard: true,
       subtypes: [{ id: 's1', name: 'Pintura', active: true, sortOrder: 1 }],
     },
   ],
@@ -71,6 +72,29 @@ beforeEach(() => {
 });
 
 describe('ComplaintFormPage (abrir)', () => {
+  it('avisa quando o tipo escolhido não vai ao mural', async () => {
+    vi.mocked(getCatalog).mockResolvedValue({
+      ...CATALOG,
+      types: [
+        ...CATALOG.types,
+        {
+          id: 't9',
+          name: 'Convivência',
+          active: true,
+          sortOrder: 4,
+          showOnBoard: false,
+          subtypes: [{ id: 's9', name: 'Barulho', active: true, sortOrder: 1 }],
+        },
+      ],
+    });
+    renderNew();
+    await screen.findByRole('option', { name: 'Convivência' });
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 't1');
+    expect(screen.queryByText('Esta reclamação não aparece no mural do prédio.')).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 't9');
+    expect(screen.getByText('Esta reclamação não aparece no mural do prédio.')).toBeInTheDocument();
+  });
+
   it('bloqueia envio com descrição curta', async () => {
     renderNew();
     await screen.findByRole('option', { name: 'Manutenção' });

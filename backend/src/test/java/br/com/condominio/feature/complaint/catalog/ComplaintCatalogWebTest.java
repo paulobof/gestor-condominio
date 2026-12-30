@@ -73,7 +73,7 @@ class ComplaintCatalogWebTest {
   @Test
   void createType_returns201() throws Exception {
     when(service.createType(any()))
-        .thenReturn(new CatalogTypeView(UUID.randomUUID(), "Limpeza", true, 1, List.of()));
+        .thenReturn(new CatalogTypeView(UUID.randomUUID(), "Limpeza", true, 1, true, List.of()));
     mvc.perform(
             post("/api/admin/complaint-catalog/types")
                 .with(MockAuth.user(UID, PERM))
@@ -126,6 +126,41 @@ class ComplaintCatalogWebTest {
   void move_missingDirection_is400() throws Exception {
     mvc.perform(
             post("/api/admin/complaint-catalog/types/{id}/move", UUID.randomUUID())
+                .with(MockAuth.user(UID, PERM))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void setShowOnBoard_returnsTypeWithFlag() throws Exception {
+    UUID typeId = UUID.randomUUID();
+    when(service.setTypeShowOnBoard(typeId, false))
+        .thenReturn(new CatalogTypeView(typeId, "Convivência", true, 4, false, List.of()));
+    mvc.perform(
+            put("/api/admin/complaint-catalog/types/{id}/show-on-board", typeId)
+                .with(MockAuth.user(UID, PERM))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"showOnBoard\":false}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.showOnBoard").value(false));
+    verify(service).setTypeShowOnBoard(typeId, false);
+  }
+
+  @Test
+  void setShowOnBoard_withoutPermission_is403() throws Exception {
+    mvc.perform(
+            put("/api/admin/complaint-catalog/types/{id}/show-on-board", UUID.randomUUID())
+                .with(MockAuth.user(UID, "COMPLAINT_MANAGE"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"showOnBoard\":false}"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void setShowOnBoard_missingFlag_is400() throws Exception {
+    mvc.perform(
+            put("/api/admin/complaint-catalog/types/{id}/show-on-board", UUID.randomUUID())
                 .with(MockAuth.user(UID, PERM))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))

@@ -212,9 +212,12 @@ public class Complaint {
     return status == ComplaintStatus.FORWARDED || status == ComplaintStatus.RESOLVED;
   }
 
-  /** Autor e gestor sempre veem; o mural só é visível para quem tem unidade vinculada. */
-  public boolean isVisibleTo(UUID userId, UUID unitId, boolean canManage) {
-    return canManage || isAuthor(userId) || (isOnBoard() && unitId != null);
+  /**
+   * Autor e gestor sempre veem. O mural só é visível para quem tem unidade vinculada e só mostra
+   * reclamação de tipo que vai ao mural ({@code typeOnBoard}; ex.: Convivência não vai).
+   */
+  public boolean isVisibleTo(UUID userId, UUID unitId, boolean canManage, boolean typeOnBoard) {
+    return canManage || isAuthor(userId) || (isOnBoard() && typeOnBoard && unitId != null);
   }
 
   /** Itens de catálogo já em uso — aceitos mesmo se desativados depois. */

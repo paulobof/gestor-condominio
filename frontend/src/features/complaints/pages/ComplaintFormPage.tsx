@@ -211,6 +211,11 @@ export function ComplaintFormPage() {
             ) : (
               <p className="text-sm text-muted-foreground">Carregando opções…</p>
             )}
+            {catalog?.types.find((t) => t.id === selection.typeId)?.showOnBoard === false && (
+              <p role="note" className="text-sm text-muted-foreground">
+                Esta reclamação não aparece no mural do prédio.
+              </p>
+            )}
             <div className="space-y-2">
               <Label htmlFor="location-detail">Complemento do local (opcional)</Label>
               <Input

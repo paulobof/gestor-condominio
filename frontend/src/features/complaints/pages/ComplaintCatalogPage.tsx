@@ -14,6 +14,7 @@ import {
   createSubtype,
   createType,
   moveCatalogItem,
+  setTypeShowOnBoard,
   updateLocation,
   updateSubtype,
   updateType,
@@ -199,6 +200,21 @@ export function ComplaintCatalogPage() {
                   last={ti === catalog.types.length - 1}
                 />
               </ul>
+              <label className="flex min-h-[44px] items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5"
+                  checked={t.showOnBoard}
+                  aria-label={`${t.name}: aparece no mural`}
+                  onChange={(e) => void run(() => setTypeShowOnBoard(t.id, e.target.checked))}
+                />
+                Aparece no mural
+                {!t.showOnBoard && (
+                  <span className="text-muted-foreground">
+                    (só o autor e a gestão veem estas reclamações)
+                  </span>
+                )}
+              </label>
               <ul className="ml-4 space-y-1 border-l pl-4">
                 {t.subtypes.map((s, si) => (
                   <ItemRow

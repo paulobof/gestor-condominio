@@ -137,11 +137,13 @@ export function ComplaintsPage() {
               onChange={(e) => setTypeId(e.target.value)}
             >
               <option value="">Todos</option>
-              {catalog.types.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
+              {catalog.types
+                .filter((t) => t.showOnBoard !== false)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
             </select>
           </div>
           <div className="space-y-1">

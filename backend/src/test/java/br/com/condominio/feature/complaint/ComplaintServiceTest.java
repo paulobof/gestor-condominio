@@ -56,6 +56,7 @@ class ComplaintServiceTest {
     clock = mock(Clock.class);
     when(clock.now()).thenReturn(now);
     activity = mock(ActivityNotifier.class);
+    when(catalog.isShownOnBoard(any())).thenReturn(true);
     authorNotifier = mock(ComplaintAuthorNotifier.class);
     when(views.toView(any(Complaint.class), any()))
         .thenReturn(ComplaintControllerWebTest.view(ComplaintStatus.OPEN));
@@ -168,6 +169,23 @@ class ComplaintServiceTest {
     assertThatThrownBy(() -> service.get(c.getId(), stranger, unit, false))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void get_typeHiddenFromBoard_strangerWithUnit_isNotFound() {
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    when(catalog.isShownOnBoard(c.getTypeId())).thenReturn(false);
+    assertThatThrownBy(() -> service.get(c.getId(), stranger, unit, false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void get_typeHiddenFromBoard_authorStillSees() {
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    when(catalog.isShownOnBoard(c.getTypeId())).thenReturn(false);
+    service.get(c.getId(), author, unit, false);
+    verify(views).toView(c, author);
   }
 
   @Test

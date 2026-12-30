@@ -15,6 +15,18 @@ import org.hibernate.annotations.SQLRestriction;
 @SQLRestriction("deleted_at IS NULL")
 public class ComplaintType extends CatalogEntry {
 
+  /** Reclamações deste tipo aparecem no mural do prédio (Convivência, por exemplo, não). */
+  @Column(name = "show_on_board", nullable = false)
+  private boolean showOnBoard = true;
+
+  public boolean isShowOnBoard() {
+    return showOnBoard;
+  }
+
+  public void changeShowOnBoard(boolean showOnBoard) {
+    this.showOnBoard = showOnBoard;
+  }
+
   private ComplaintType(String name, int sortOrder) {
     super(name, sortOrder);
   }

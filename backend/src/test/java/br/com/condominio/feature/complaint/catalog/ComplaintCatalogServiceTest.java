@@ -224,4 +224,32 @@ class ComplaintCatalogServiceTest {
         .extracting("code")
         .isEqualTo("NOT_FOUND");
   }
+
+  @Test
+  void setTypeShowOnBoard_updatesTypeAndReturnsIt() {
+    ComplaintType t = type("Convivência", true);
+    when(types.findById(t.getId())).thenReturn(Optional.of(t));
+    when(subtypes.findByTypeIdOrderBySortOrderAscNameAsc(t.getId())).thenReturn(List.of());
+
+    var view = service.setTypeShowOnBoard(t.getId(), false);
+
+    assertThat(view.showOnBoard()).isFalse();
+    assertThat(t.isShowOnBoard()).isFalse();
+  }
+
+  @Test
+  void newType_showsOnBoardByDefault() {
+    assertThat(ComplaintType.create("Limpeza", 1).isShowOnBoard()).isTrue();
+  }
+
+  @Test
+  void isShownOnBoard_followsTypeAndDefaultsToTrueWhenMissing() {
+    ComplaintType t = type("Convivência", true);
+    t.changeShowOnBoard(false);
+    when(types.findById(t.getId())).thenReturn(Optional.of(t));
+    UUID missing = UUID.randomUUID();
+    when(types.findById(missing)).thenReturn(Optional.empty());
+    assertThat(service.isShownOnBoard(t.getId())).isFalse();
+    assertThat(service.isShownOnBoard(missing)).isTrue();
+  }
 }

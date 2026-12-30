@@ -1,5 +1,6 @@
 package br.com.condominio.feature.complaint;
 
+import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.ComplaintPhotoView;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
@@ -29,6 +30,7 @@ public class ComplaintPhotoService {
   private final MinioProperties props;
   private final ComplaintEventWriter events;
   private final ComplaintPhotoPersister persister;
+  private final ComplaintCatalogService catalog;
 
   /**
    * NÃO transacional: o upload pro MinIO acontece fora de transação (CLAUDE.md). A checagem aqui é
@@ -94,7 +96,8 @@ public class ComplaintPhotoService {
 
   @Transactional(readOnly = true)
   public String photoUrl(UUID id, UUID photoId, UUID actor, UUID unitId, boolean canManage) {
-    ComplaintService.requireVisible(repo.findById(id), actor, unitId, canManage);
+    ComplaintService.requireVisible(
+        repo.findById(id), actor, unitId, canManage, catalog::isShownOnBoard);
     ComplaintPhoto p =
         photoRepo.findByIdAndComplaintId(photoId, id).orElseThrow(this::photoNotFound);
     return storage.presignedGetUrl(

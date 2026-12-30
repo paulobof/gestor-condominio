@@ -223,14 +223,28 @@ class ComplaintTest {
     Complaint c = open();
     UUID stranger = UUID.randomUUID();
     UUID unit = UUID.randomUUID();
-    assertThat(c.isVisibleTo(author, null, false)).isTrue();
-    assertThat(c.isVisibleTo(stranger, null, true)).isTrue();
-    assertThat(c.isVisibleTo(stranger, unit, false)).isFalse();
-    assertThat(inStatus(ComplaintStatus.FORWARDED).isVisibleTo(stranger, unit, false)).isTrue();
-    assertThat(inStatus(ComplaintStatus.RESOLVED).isVisibleTo(stranger, unit, false)).isTrue();
-    assertThat(inStatus(ComplaintStatus.REJECTED).isVisibleTo(stranger, unit, false)).isFalse();
+    assertThat(c.isVisibleTo(author, null, false, true)).isTrue();
+    assertThat(c.isVisibleTo(stranger, null, true, true)).isTrue();
+    assertThat(c.isVisibleTo(stranger, unit, false, true)).isFalse();
+    assertThat(inStatus(ComplaintStatus.FORWARDED).isVisibleTo(stranger, unit, false, true))
+        .isTrue();
+    assertThat(inStatus(ComplaintStatus.RESOLVED).isVisibleTo(stranger, unit, false, true))
+        .isTrue();
+    assertThat(inStatus(ComplaintStatus.REJECTED).isVisibleTo(stranger, unit, false, true))
+        .isFalse();
     // mural é só para quem tem unidade
-    assertThat(inStatus(ComplaintStatus.FORWARDED).isVisibleTo(stranger, null, false)).isFalse();
+    assertThat(inStatus(ComplaintStatus.FORWARDED).isVisibleTo(stranger, null, false, true))
+        .isFalse();
+  }
+
+  @Test
+  void visibility_typeHiddenFromBoard_onlyAuthorAndManager() {
+    UUID stranger = UUID.randomUUID();
+    UUID unit = UUID.randomUUID();
+    Complaint c = inStatus(ComplaintStatus.FORWARDED);
+    assertThat(c.isVisibleTo(stranger, unit, false, false)).isFalse();
+    assertThat(c.isVisibleTo(author, null, false, false)).isTrue();
+    assertThat(c.isVisibleTo(stranger, null, true, false)).isTrue();
   }
 
   @Test

@@ -67,6 +67,27 @@ public class ComplaintCatalogService {
     return typeView(t, subs);
   }
 
+  /** Define se as reclamações do tipo aparecem no mural. */
+  @Transactional
+  public CatalogTypeView setTypeShowOnBoard(UUID id, boolean showOnBoard) {
+    ComplaintType t = types.findById(id).orElseThrow(ComplaintCatalogService::notFound);
+    t.changeShowOnBoard(showOnBoard);
+    List<CatalogItemView> subs =
+        subtypes.findByTypeIdOrderBySortOrderAscNameAsc(id).stream()
+            .map(CatalogItemView::of)
+            .toList();
+    return typeView(t, subs);
+  }
+
+  /**
+   * O tipo vai ao mural? Tipo inexistente (ex.: apagado) conta como visível, igual à query do mural
+   * (que só exclui os marcados como ocultos).
+   */
+  @Transactional(readOnly = true)
+  public boolean isShownOnBoard(UUID typeId) {
+    return types.findById(typeId).map(ComplaintType::isShowOnBoard).orElse(true);
+  }
+
   @Transactional
   public CatalogItemView createSubtype(UUID typeId, CatalogItemRequest r) {
     types.findById(typeId).orElseThrow(ComplaintCatalogService::notFound);
@@ -177,7 +198,8 @@ public class ComplaintCatalogService {
   }
 
   private static CatalogTypeView typeView(ComplaintType t, List<CatalogItemView> subs) {
-    return new CatalogTypeView(t.getId(), t.getName(), t.isActive(), t.getSortOrder(), subs);
+    return new CatalogTypeView(
+        t.getId(), t.getName(), t.isActive(), t.getSortOrder(), t.isShowOnBoard(), subs);
   }
 
   private static ComplaintException notFound() {

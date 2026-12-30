@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
 import br.com.condominio.storage.MinioProperties;
@@ -24,6 +25,7 @@ class ComplaintPhotoServiceTest {
   private MagicBytesValidator magicBytes;
   private ComplaintEventWriter events;
   private ComplaintPhotoService service;
+  private ComplaintCatalogService catalog = mock(ComplaintCatalogService.class);
 
   private final UUID author = UUID.randomUUID();
   private Complaint complaint;
@@ -43,7 +45,9 @@ class ComplaintPhotoServiceTest {
             magicBytes,
             new MinioProperties(),
             events,
-            new ComplaintPhotoPersister(repo, photoRepo, events));
+            new ComplaintPhotoPersister(repo, photoRepo, events),
+            catalog);
+    when(catalog.isShownOnBoard(any())).thenReturn(true);
 
     complaint =
         Complaint.create(
@@ -206,5 +210,19 @@ class ComplaintPhotoServiceTest {
             service.photoUrl(
                 complaint.getId(), photoId, UUID.randomUUID(), UUID.randomUUID(), false))
         .isEqualTo("http://u");
+  }
+
+  @Test
+  void photoUrl_typeHiddenFromBoard_strangerWithUnit_isNotFound() {
+    ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.FORWARDED);
+    when(catalog.isShownOnBoard(complaint.getTypeId())).thenReturn(false);
+    UUID photoId = UUID.randomUUID();
+    assertThatThrownBy(
+            () ->
+                service.photoUrl(
+                    complaint.getId(), photoId, UUID.randomUUID(), UUID.randomUUID(), false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    verifyNoInteractions(storage);
   }
 }

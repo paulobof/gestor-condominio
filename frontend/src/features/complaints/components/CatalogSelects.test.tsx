@@ -11,6 +11,7 @@ const CATALOG: Catalog = {
       name: 'Manutenção',
       active: true,
       sortOrder: 1,
+      showOnBoard: true,
       subtypes: [{ id: 's1', name: 'Pintura', active: true, sortOrder: 1 }],
     },
     {
@@ -18,6 +19,7 @@ const CATALOG: Catalog = {
       name: 'Limpeza',
       active: true,
       sortOrder: 2,
+      showOnBoard: true,
       subtypes: [{ id: 's2', name: 'Garagem', active: true, sortOrder: 1 }],
     },
   ],

@@ -62,6 +62,8 @@ export interface CatalogItem {
 }
 
 export interface CatalogType extends CatalogItem {
+  /** Reclamações do tipo aparecem no mural (Convivência, por padrão, não). */
+  showOnBoard: boolean;
   subtypes: CatalogItem[];
 }
 
@@ -251,6 +253,11 @@ export async function createType(body: CatalogItemBody) {
 
 export async function updateType(id: string, body: CatalogItemBody) {
   return (await api.put(`/admin/complaint-catalog/types/${id}`, body)).data as CatalogType;
+}
+
+export async function setTypeShowOnBoard(id: string, showOnBoard: boolean) {
+  return (await api.put(`/admin/complaint-catalog/types/${id}/show-on-board`, { showOnBoard }))
+    .data as CatalogType;
 }
 
 export async function createSubtype(typeId: string, body: CatalogItemBody) {

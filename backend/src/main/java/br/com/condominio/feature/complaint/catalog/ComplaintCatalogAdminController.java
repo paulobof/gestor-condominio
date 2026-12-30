@@ -37,6 +37,13 @@ public class ComplaintCatalogAdminController {
     return service.updateType(id, body);
   }
 
+  @PutMapping("/types/{id}/show-on-board")
+  @PreAuthorize(CAN)
+  public CatalogTypeView setShowOnBoard(
+      @PathVariable UUID id, @Valid @RequestBody ShowOnBoardRequest body) {
+    return service.setTypeShowOnBoard(id, body.showOnBoard());
+  }
+
   @PostMapping("/types/{typeId}/subtypes")
   @PreAuthorize(CAN)
   @ResponseStatus(HttpStatus.CREATED)

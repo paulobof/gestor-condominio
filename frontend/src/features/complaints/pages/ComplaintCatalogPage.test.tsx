@@ -16,6 +16,7 @@ vi.mock('../api/complaintsApi', async (orig) => {
     createLocation: vi.fn(),
     updateLocation: vi.fn(),
     moveCatalogItem: vi.fn(),
+    setTypeShowOnBoard: vi.fn(),
   };
 });
 
@@ -25,6 +26,7 @@ import {
   createSubtype,
   createType,
   moveCatalogItem,
+  setTypeShowOnBoard,
   updateLocation,
 } from '../api/complaintsApi';
 import { toast } from 'sonner';
@@ -38,6 +40,7 @@ beforeEach(() => {
         name: 'Manutenção',
         active: true,
         sortOrder: 1,
+        showOnBoard: true,
         subtypes: [{ id: 's1', name: 'Pintura', active: true, sortOrder: 1 }],
       },
     ],
@@ -57,6 +60,15 @@ function renderPage() {
 }
 
 describe('ComplaintCatalogPage', () => {
+  it('tipo: desmarcar "Aparece no mural" chama a API', async () => {
+    vi.mocked(setTypeShowOnBoard).mockResolvedValue({} as never);
+    renderPage();
+    const box = await screen.findByRole('checkbox', { name: 'Manutenção: aparece no mural' });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    await waitFor(() => expect(setTypeShowOnBoard).toHaveBeenCalledWith('t1', false));
+  });
+
   it('cria tipo novo com a próxima ordem', async () => {
     vi.mocked(createType).mockResolvedValue({} as never);
     renderPage();
@@ -131,12 +143,13 @@ describe('ComplaintCatalogPage', () => {
           name: 'Manutenção',
           active: true,
           sortOrder: 1,
+          showOnBoard: true,
           subtypes: [
             { id: 's1', name: 'Pintura', active: true, sortOrder: 1 },
             { id: 's2', name: 'Elétrica', active: true, sortOrder: 2 },
           ],
         },
-        { id: 't2', name: 'Limpeza', active: true, sortOrder: 2, subtypes: [] },
+        { id: 't2', name: 'Limpeza', active: true, sortOrder: 2, showOnBoard: true, subtypes: [] },
       ],
       locations: [],
     });

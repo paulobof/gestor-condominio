@@ -12,12 +12,16 @@ import {
   type Complaint,
 } from '../api/complaintsApi';
 import { ComplaintCard } from '../components/ComplaintCard';
+import { useAuth } from '@/features/auth/useAuth';
 
 type Tab = 'board' | 'mine';
 const SELECT =
   'flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 export function ComplaintsPage() {
+  const { user } = useAuth();
+  // Só quem tem unidade registra reclamação (o backend recusa os demais com 403).
+  const canCreate = !!user?.unitId;
   const [tab, setTab] = useState<Tab>('board');
   const [catalog, setCatalog] = useState<Catalog>({ types: [], locations: [] });
   const [typeId, setTypeId] = useState('');
@@ -97,11 +101,13 @@ export function ComplaintsPage() {
         title="Reclamações"
         accent="orange"
         actions={
-          <Button asChild className="min-h-[44px]">
-            <Link to="/reclamacoes/nova">
-              <Plus aria-hidden="true" /> Nova reclamação
-            </Link>
-          </Button>
+          canCreate ? (
+            <Button asChild className="min-h-[44px]">
+              <Link to="/reclamacoes/nova">
+                <Plus aria-hidden="true" /> Nova reclamação
+              </Link>
+            </Button>
+          ) : undefined
         }
       />
 

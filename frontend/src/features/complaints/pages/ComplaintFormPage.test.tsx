@@ -26,7 +26,10 @@ vi.mock('../api/complaintsApi', async (orig) => {
   };
 });
 
+vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
+
 import { ComplaintFormPage } from './ComplaintFormPage';
+import { useAuth } from '@/features/auth/useAuth';
 import { createComplaint, getCatalog, uploadComplaintPhoto } from '../api/complaintsApi';
 import { toast } from 'sonner';
 
@@ -64,6 +67,7 @@ async function fillValid() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', unitId: 'unit1' } } as never);
   vi.mocked(getCatalog).mockResolvedValue(CATALOG);
   vi.mocked(createComplaint).mockResolvedValue({ id: 'c1' } as never);
   vi.mocked(uploadComplaintPhoto).mockResolvedValue({ id: 'p1' } as never);
@@ -72,6 +76,16 @@ beforeEach(() => {
 });
 
 describe('ComplaintFormPage (abrir)', () => {
+  it('sem unidade: mensagem amigável em vez do formulário', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', unitId: null } } as never);
+    renderNew();
+    expect(
+      await screen.findByText(/Só moradores com unidade vinculada podem registrar reclamações/)
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Tipo')).toBeNull();
+    expect(screen.queryByRole('button', { name: /registrar|enviar/i })).toBeNull();
+  });
+
   it('avisa quando o tipo escolhido não vai ao mural', async () => {
     vi.mocked(getCatalog).mockResolvedValue({
       ...CATALOG,

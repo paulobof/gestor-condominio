@@ -21,6 +21,7 @@ import {
   type ComplaintPhoto,
 } from '../api/complaintsApi';
 import { CatalogSelects, type CatalogSelection } from '../components/CatalogSelects';
+import { useAuth } from '@/features/auth/useAuth';
 
 const MAX_PHOTOS = 3;
 const MAX_BYTES = 1_048_576;
@@ -36,6 +37,7 @@ async function compress(file: File): Promise<File> {
 }
 
 export function ComplaintFormPage() {
+  const { user } = useAuth();
   const { id } = useParams<{ id: string }>();
   const isEdit = !!id;
   const navigate = useNavigate();
@@ -186,6 +188,29 @@ export function ComplaintFormPage() {
       setSaving(false);
     }
   };
+
+  if (!isEdit && !user?.unitId) {
+    return (
+      <Page variant="form">
+        <Button asChild variant="ghost" className="-ml-2 min-h-[44px] px-2">
+          <Link to="/reclamacoes">
+            <ArrowLeft aria-hidden="true" /> Voltar
+          </Link>
+        </Button>
+        <Card>
+          <CardHeader>
+            <CardTitle>Nova reclamação</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p role="status">
+              Só moradores com unidade vinculada podem registrar reclamações. Se você mora no
+              prédio, peça à administração para vincular a sua unidade ao seu cadastro.
+            </p>
+          </CardContent>
+        </Card>
+      </Page>
+    );
+  }
 
   return (
     <Page variant="form">

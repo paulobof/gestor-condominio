@@ -8,7 +8,10 @@ vi.mock('../api/complaintsApi', async (orig) => {
   return { ...actual, listBoard: vi.fn(), listMine: vi.fn(), getCatalog: vi.fn() };
 });
 
+vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
+
 import { ComplaintsPage } from './ComplaintsPage';
+import { useAuth } from '@/features/auth/useAuth';
 import { getCatalog, listBoard, listMine, type Complaint } from '../api/complaintsApi';
 
 const base: Complaint = {
@@ -37,6 +40,7 @@ const base: Complaint = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', unitId: 'unit1' } } as never);
   vi.mocked(getCatalog).mockResolvedValue({ types: [], locations: [] });
   vi.mocked(listBoard).mockResolvedValue({
     content: [base],
@@ -113,6 +117,13 @@ describe('ComplaintsPage', () => {
     const select = screen.getByLabelText('Tipo');
     expect(await within(select).findByRole('option', { name: 'Manutenção' })).toBeInTheDocument();
     expect(within(select).queryByRole('option', { name: 'Convivência' })).toBeNull();
+  });
+
+  it('sem unidade (ex.: gestor): não mostra "Nova reclamação"', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', unitId: null } } as never);
+    renderPage();
+    await screen.findByText('#123');
+    expect(screen.queryByRole('link', { name: /nova reclamação/i })).toBeNull();
   });
 
   it('tem link para nova reclamação', async () => {

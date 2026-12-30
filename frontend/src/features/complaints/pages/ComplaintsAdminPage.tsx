@@ -102,9 +102,11 @@ export function ComplaintsAdminPage() {
                 <p className="font-medium">
                   #{c.code} {c.typeName} › {c.subtypeName} — {c.locationName}
                 </p>
-                <p className="text-sm text-muted-foreground">
-                  {authorName ?? '—'} · {unitCode ?? '—'}
-                </p>
+                {authorName && (
+                  <p className="text-sm text-muted-foreground">
+                    {authorName} · {unitCode ?? '—'}
+                  </p>
+                )}
               </div>
               <StatusBadge status={c.status} />
             </Link>

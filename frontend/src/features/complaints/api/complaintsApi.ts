@@ -78,10 +78,11 @@ export interface ComplaintFieldsBody {
   description: string;
 }
 
+/** authorName/unitCode só vêm para quem tem COMPLAINT_AUTHOR_VIEW (senão nulos/ausentes). */
 export interface AdminComplaintRow {
   complaint: Complaint;
-  authorName: string | null;
-  unitCode: string | null;
+  authorName?: string | null;
+  unitCode?: string | null;
 }
 
 export interface ComplaintEvent {
@@ -95,6 +96,8 @@ export interface ComplaintEvent {
     | 'CANCELLED'
     | 'RESPONSE_SET';
   actorName: string | null;
+  /** Ação do próprio autor; o nome só vem para quem pode ver o autor. */
+  byAuthor?: boolean;
   fromValue: string | null;
   toValue: string | null;
   createdAt: string;

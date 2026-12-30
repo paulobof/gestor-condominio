@@ -88,6 +88,27 @@ beforeEach(() => {
 });
 
 describe('ComplaintAdminDetailPage', () => {
+  it('mostra o autor quando ele vem na resposta', async () => {
+    vi.mocked(adminDetail).mockResolvedValue(detail('OPEN'));
+    renderAt();
+    expect(await screen.findByText('Ana Souza · T2-51')).toBeInTheDocument();
+    expect(screen.getByText(/Aberta por Ana Souza/)).toBeInTheDocument();
+  });
+
+  it('sem permissão de ver o autor: nada de nome ou unidade', async () => {
+    const d = detail('OPEN');
+    vi.mocked(adminDetail).mockResolvedValue({
+      ...d,
+      authorName: null,
+      unitCode: null,
+      events: [{ ...d.events[0], actorName: null, byAuthor: true }],
+    });
+    renderAt();
+    expect(await screen.findByText(/Aberta por morador \(anônimo\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ana Souza/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/T2-51/)).not.toBeInTheDocument();
+  });
+
   it('reclamação aberta: iniciar análise', async () => {
     vi.mocked(adminDetail).mockResolvedValue(detail('OPEN'));
     vi.mocked(adminAction).mockResolvedValue(detail('IN_REVIEW'));

@@ -47,7 +47,8 @@ public class ComplaintAdminService {
   }
 
   @Transactional(readOnly = true)
-  public Page<ComplaintAdminView> queue(Set<ComplaintStatus> statuses, int page, int size) {
+  public Page<ComplaintAdminView> queue(
+      Set<ComplaintStatus> statuses, int page, int size, boolean canSeeAuthor) {
     Set<ComplaintStatus> filter = effectiveStatuses(statuses);
     // Abas pendentes: mais antigo primeiro (fila). Demais filtros (histórico): mais recente
     // primeiro.
@@ -60,10 +61,14 @@ public class ComplaintAdminService {
     Page<Complaint> result = repo.findAll(ComplaintSpecs.statusIn(filter), pr);
     List<Complaint> content = result.getContent();
     List<ComplaintView> complaintViews = views.toViews(content, null);
-    Map<UUID, User> authors = usersOf(content.stream().map(Complaint::getAuthorUserId));
+    // Sem COMPLAINT_AUTHOR_VIEW nem consulta autor/unidade: nada que identifique sai daqui.
+    Map<UUID, User> authors =
+        canSeeAuthor ? usersOf(content.stream().map(Complaint::getAuthorUserId)) : Map.of();
     Map<UUID, Unit> unitIdx =
-        units.findAllById(content.stream().map(Complaint::getAuthorUnitId).toList()).stream()
-            .collect(Collectors.toMap(Unit::getId, Function.identity()));
+        canSeeAuthor
+            ? units.findAllById(content.stream().map(Complaint::getAuthorUnitId).toList()).stream()
+                .collect(Collectors.toMap(Unit::getId, Function.identity()))
+            : Map.of();
     List<ComplaintAdminView> rows = new ArrayList<>();
     for (int i = 0; i < content.size(); i++) {
       Complaint c = content.get(i);
@@ -77,84 +82,96 @@ public class ComplaintAdminService {
   }
 
   @Transactional(readOnly = true)
-  public ComplaintAdminDetailView detail(UUID id) {
-    return detailOf(load(id));
+  public ComplaintAdminDetailView detail(UUID id, boolean canSeeAuthor) {
+    return detailOf(load(id), canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView startReview(UUID id, UUID actor) {
-    return act(id, c -> c.startReview(actor));
+  public ComplaintAdminDetailView startReview(UUID id, UUID actor, boolean canSeeAuthor) {
+    return act(id, c -> c.startReview(actor), canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView markReady(UUID id, UUID actor) {
+  public ComplaintAdminDetailView markReady(UUID id, UUID actor, boolean canSeeAuthor) {
     return act(
         id,
         c -> {
           c.markReady(actor);
           authorNotifier.notify(c, Kind.ACCEPTED);
-        });
+        },
+        canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView reopenReview(UUID id, UUID actor) {
-    return act(id, c -> c.reopenReview(actor));
+  public ComplaintAdminDetailView reopenReview(UUID id, UUID actor, boolean canSeeAuthor) {
+    return act(id, c -> c.reopenReview(actor), canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView reject(UUID id, UUID actor, String reason) {
+  public ComplaintAdminDetailView reject(UUID id, UUID actor, String reason, boolean canSeeAuthor) {
     return act(
         id,
         c -> {
           c.reject(actor, reason);
           authorNotifier.notify(c, Kind.REJECTED, c.getRejectionReason());
-        });
+        },
+        canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView edit(UUID id, UUID actor, ComplaintFields f) {
+  public ComplaintAdminDetailView edit(
+      UUID id, UUID actor, ComplaintFields f, boolean canSeeAuthor) {
     return act(
         id,
         c -> {
           catalog.requireUsable(f.typeId(), f.subtypeId(), f.locationId(), c.usedCatalogIds());
           c.editByAdmin(actor, f);
-        });
+        },
+        canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView setDueDate(UUID id, UUID actor, LocalDate due) {
+  public ComplaintAdminDetailView setDueDate(
+      UUID id, UUID actor, LocalDate due, boolean canSeeAuthor) {
     LocalDate today = LocalDate.ofInstant(clock.now(), ZONE);
     return act(
         id,
         c -> {
           c.setDueDate(actor, due, today);
           authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
-        });
+        },
+        canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView setSyndicResponse(UUID id, UUID actor, String text) {
-    return act(id, c -> c.updateSyndicResponse(actor, text, clock.now()));
+  public ComplaintAdminDetailView setSyndicResponse(
+      UUID id, UUID actor, String text, boolean canSeeAuthor) {
+    return act(id, c -> c.updateSyndicResponse(actor, text, clock.now()), canSeeAuthor);
   }
 
   @Transactional
-  public ComplaintAdminDetailView resolve(UUID id, UUID actor, String note) {
+  public ComplaintAdminDetailView resolve(UUID id, UUID actor, String note, boolean canSeeAuthor) {
     return act(
         id,
         c -> {
           c.resolve(actor, note, clock.now());
           authorNotifier.notify(c, Kind.RESOLVED, c.getResolutionNote());
-        });
+        },
+        canSeeAuthor);
   }
 
-  private ComplaintAdminDetailView act(UUID id, Consumer<Complaint> action) {
+  private ComplaintAdminDetailView act(UUID id, Consumer<Complaint> action, boolean canSeeAuthor) {
     Complaint c = load(id);
     action.accept(c);
     events.flush(c);
-    return detailOf(c);
+    return detailOf(c, canSeeAuthor);
   }
 
-  private ComplaintAdminDetailView detailOf(Complaint c) {
+  /**
+   * Sem {@code canSeeAuthor}: sem nome, sem unidade e, no histórico, os eventos do próprio autor
+   * saem sem nome (só a marca {@code byAuthor}) — senão o nome vazaria por ali.
+   */
+  private ComplaintAdminDetailView detailOf(Complaint c, boolean canSeeAuthor) {
     List<ComplaintEvent> history = eventRepo.findByComplaintIdOrderByCreatedAtAsc(c.getId());
     Map<UUID, User> people =
         usersOf(
@@ -162,23 +179,30 @@ public class ComplaintAdminService {
                 Stream.of(c.getAuthorUserId()),
                 history.stream().map(ComplaintEvent::getActorUserId)));
     String unitCode =
-        units.findAllById(List.of(c.getAuthorUnitId())).stream()
-            .findFirst()
-            .map(Unit::getCode)
-            .orElse(null);
+        canSeeAuthor
+            ? units.findAllById(List.of(c.getAuthorUnitId())).stream()
+                .findFirst()
+                .map(Unit::getCode)
+                .orElse(null)
+            : null;
     List<ComplaintEventView> eventViews =
         history.stream()
             .map(
-                e ->
-                    new ComplaintEventView(
-                        e.getKind(),
-                        nameOf(people.get(e.getActorUserId())),
-                        e.getFromValue(),
-                        e.getToValue(),
-                        e.getCreatedAt()))
+                e -> {
+                  boolean byAuthor = c.isAuthor(e.getActorUserId());
+                  String actor =
+                      byAuthor && !canSeeAuthor ? null : nameOf(people.get(e.getActorUserId()));
+                  return new ComplaintEventView(
+                      e.getKind(),
+                      actor,
+                      byAuthor,
+                      e.getFromValue(),
+                      e.getToValue(),
+                      e.getCreatedAt());
+                })
             .toList();
-    return new ComplaintAdminDetailView(
-        views.toView(c, null), nameOf(people.get(c.getAuthorUserId())), unitCode, eventViews);
+    String authorName = canSeeAuthor ? nameOf(people.get(c.getAuthorUserId())) : null;
+    return new ComplaintAdminDetailView(views.toView(c, null), authorName, unitCode, eventViews);
   }
 
   private Map<UUID, User> usersOf(Stream<UUID> ids) {

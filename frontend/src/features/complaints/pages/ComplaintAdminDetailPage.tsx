@@ -29,7 +29,7 @@ import { ComplaintPhotos } from '../components/ComplaintPhotos';
 import { StatusBadge } from '../components/StatusBadge';
 
 function describeEvent(e: ComplaintEvent): string {
-  const who = e.actorName ?? 'alguém';
+  const who = e.actorName ?? (e.byAuthor ? 'morador (anônimo)' : 'alguém');
   switch (e.kind) {
     case 'CREATED':
       return `Aberta por ${who}`;
@@ -147,9 +147,11 @@ export function ComplaintAdminDetailPage() {
                   {c.typeName} › {c.subtypeName} — {c.locationName}
                   {c.locationDetail ? ` (${c.locationDetail})` : ''}
                 </CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  {d.authorName ?? '—'} · {d.unitCode ?? '—'}
-                </p>
+                {d.authorName && (
+                  <p className="text-sm text-muted-foreground">
+                    {d.authorName} · {d.unitCode ?? '—'}
+                  </p>
+                )}
               </CardHeader>
               <CardContent className="space-y-4">
                 {!editing && <p className="whitespace-pre-wrap">{c.description}</p>}

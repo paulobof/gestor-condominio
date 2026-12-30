@@ -9,7 +9,9 @@ import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
 import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotice.Kind;
 import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
+import br.com.condominio.feature.unit.Unit;
 import br.com.condominio.feature.unit.UnitRepository;
+import br.com.condominio.feature.user.User;
 import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.time.Clock;
 import java.time.Instant;
@@ -87,7 +89,7 @@ class ComplaintAdminServiceTest {
   void queue_emptyStatuses_defaultsToPending() {
     when(repo.findAll(any(Specification.class), any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of()));
-    service.queue(Set.of(), 0, 20);
+    service.queue(Set.of(), 0, 20, true);
     verify(repo).findAll(any(Specification.class), any(Pageable.class));
   }
 
@@ -111,7 +113,7 @@ class ComplaintAdminServiceTest {
   private Sort captureQueueSort(Set<ComplaintStatus> statuses) {
     when(repo.findAll(any(Specification.class), any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of()));
-    service.queue(statuses, 0, 20);
+    service.queue(statuses, 0, 20, true);
     ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
     verify(repo).findAll(any(Specification.class), pageable.capture());
     return pageable.getValue().getSort();
@@ -134,7 +136,7 @@ class ComplaintAdminServiceTest {
   @Test
   void startReview_movesToInReviewAndFlushesEvents() {
     Complaint c = persisted(ComplaintStatus.OPEN);
-    service.startReview(c.getId(), admin);
+    service.startReview(c.getId(), admin, true);
     assertThat(c.getStatus()).isEqualTo(ComplaintStatus.IN_REVIEW);
     verify(events).flush(c);
   }
@@ -147,7 +149,7 @@ class ComplaintAdminServiceTest {
         new ComplaintFields(
             c.getTypeId(), c.getSubtypeId(), c.getLocationId(), null, "Descrição padronizada");
 
-    service.edit(c.getId(), admin, sameIdsNewText);
+    service.edit(c.getId(), admin, sameIdsNewText, true);
 
     verify(catalog).requireUsable(c.getTypeId(), c.getSubtypeId(), c.getLocationId(), current);
     assertThat(c.getDescription()).isEqualTo("Descrição padronizada");
@@ -162,7 +164,7 @@ class ComplaintAdminServiceTest {
     doThrow(new ComplaintException("CATALOG_INVALID", "x"))
         .when(catalog)
         .requireUsable(any(), any(), any(), any());
-    assertThatThrownBy(() -> service.edit(c.getId(), admin, f))
+    assertThatThrownBy(() -> service.edit(c.getId(), admin, f, true))
         .extracting("code")
         .isEqualTo("CATALOG_INVALID");
   }
@@ -173,7 +175,7 @@ class ComplaintAdminServiceTest {
     when(clock.now()).thenReturn(Instant.parse("2026-10-18T02:30:00Z"));
     Complaint c = persisted(ComplaintStatus.FORWARDED);
 
-    service.setDueDate(c.getId(), admin, LocalDate.of(2026, 10, 17));
+    service.setDueDate(c.getId(), admin, LocalDate.of(2026, 10, 17), true);
 
     assertThat(c.getDueDate()).isEqualTo(LocalDate.of(2026, 10, 17));
   }
@@ -183,7 +185,7 @@ class ComplaintAdminServiceTest {
     Instant now = Instant.parse("2026-10-20T12:00:00Z");
     when(clock.now()).thenReturn(now);
     Complaint c = persisted(ComplaintStatus.FORWARDED);
-    service.resolve(c.getId(), admin, "Pintado");
+    service.resolve(c.getId(), admin, "Pintado", true);
     assertThat(c.getResolvedAt()).isEqualTo(now);
   }
 
@@ -191,7 +193,7 @@ class ComplaintAdminServiceTest {
   void reject_unknownComplaint_isNotFound() {
     UUID id = UUID.randomUUID();
     when(repo.findById(id)).thenReturn(Optional.empty());
-    assertThatThrownBy(() -> service.reject(id, admin, "motivo"))
+    assertThatThrownBy(() -> service.reject(id, admin, "motivo", true))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
   }
@@ -202,7 +204,7 @@ class ComplaintAdminServiceTest {
     when(clock.now()).thenReturn(now);
     Complaint c = persisted(ComplaintStatus.FORWARDED);
 
-    service.setSyndicResponse(c.getId(), admin, "Pintor vem dia 30.");
+    service.setSyndicResponse(c.getId(), admin, "Pintor vem dia 30.", true);
 
     assertThat(c.getSyndicResponse()).isEqualTo("Pintor vem dia 30.");
     assertThat(c.getSyndicResponseAt()).isEqualTo(now);
@@ -212,14 +214,14 @@ class ComplaintAdminServiceTest {
   @Test
   void markReady_tellsAuthorItWasAccepted() {
     Complaint c = persisted(ComplaintStatus.IN_REVIEW);
-    service.markReady(c.getId(), admin);
+    service.markReady(c.getId(), admin, true);
     verify(authorNotifier).notify(c, Kind.ACCEPTED);
   }
 
   @Test
   void reject_tellsAuthorWithReason() {
     Complaint c = persisted(ComplaintStatus.IN_REVIEW);
-    service.reject(c.getId(), admin, "  Duplicada da #40 ");
+    service.reject(c.getId(), admin, "  Duplicada da #40 ", true);
     verify(authorNotifier).notify(c, Kind.REJECTED, "Duplicada da #40");
   }
 
@@ -227,7 +229,7 @@ class ComplaintAdminServiceTest {
   void setDueDate_tellsAuthorWithDate() {
     when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
     Complaint c = persisted(ComplaintStatus.FORWARDED);
-    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 15));
+    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 15), true);
     verify(authorNotifier).notify(c, Kind.DUE_DATE_SET, "2027-01-15");
   }
 
@@ -235,22 +237,94 @@ class ComplaintAdminServiceTest {
   void resolve_tellsAuthorWithNote() {
     when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
     Complaint c = persisted(ComplaintStatus.FORWARDED);
-    service.resolve(c.getId(), admin, "Trocada");
+    service.resolve(c.getId(), admin, "Trocada", true);
     verify(authorNotifier).notify(c, Kind.RESOLVED, "Trocada");
   }
 
   @Test
   void invalidTransition_doesNotNotify() {
     Complaint c = persisted(ComplaintStatus.OPEN);
-    assertThatThrownBy(() -> service.resolve(c.getId(), admin, null));
+    assertThatThrownBy(() -> service.resolve(c.getId(), admin, null, true));
     verifyNoInteractions(authorNotifier);
   }
 
   @Test
   void startReviewAndResponse_doNotNotify() {
     when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
-    service.startReview(persisted(ComplaintStatus.OPEN).getId(), admin);
-    service.setSyndicResponse(persisted(ComplaintStatus.FORWARDED).getId(), admin, "Ok");
+    service.startReview(persisted(ComplaintStatus.OPEN).getId(), admin, true);
+    service.setSyndicResponse(persisted(ComplaintStatus.FORWARDED).getId(), admin, "Ok", true);
     verifyNoInteractions(authorNotifier);
+  }
+
+  // --- autor oculto sem COMPLAINT_AUTHOR_VIEW -------------------------------------------------
+
+  private User user(UUID id, String name) {
+    User u = mock(User.class);
+    when(u.getId()).thenReturn(id);
+    when(u.getFullName()).thenReturn(name);
+    return u;
+  }
+
+  private Complaint withHistory() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    ComplaintEvent created =
+        ComplaintEvent.of(
+            c.getId(), new ComplaintChange(ComplaintEventKind.CREATED, author, null, "OPEN"));
+    ComplaintEvent review =
+        ComplaintEvent.of(
+            c.getId(),
+            new ComplaintChange(ComplaintEventKind.STATUS_CHANGED, admin, "OPEN", "IN_REVIEW"));
+    when(eventRepo.findByComplaintIdOrderByCreatedAtAsc(c.getId()))
+        .thenReturn(List.of(created, review));
+    User authorUser = user(author, "Maria Autora");
+    User adminUser = user(admin, "Gestor");
+    when(users.findAllById(any())).thenReturn(List.of(authorUser, adminUser));
+    return c;
+  }
+
+  @Test
+  void detail_withoutAuthorView_hidesAuthorUnitAndAuthorNameInHistory() {
+    Complaint c = withHistory();
+
+    var d = service.detail(c.getId(), false);
+
+    assertThat(d.authorName()).isNull();
+    assertThat(d.unitCode()).isNull();
+    assertThat(d.events().get(0).byAuthor()).isTrue();
+    assertThat(d.events().get(0).actorName()).isNull();
+    assertThat(d.events().get(1).byAuthor()).isFalse();
+    assertThat(d.events().get(1).actorName()).isEqualTo("Gestor");
+    verifyNoInteractions(units);
+  }
+
+  @Test
+  void detail_withAuthorView_showsAuthorEverywhere() {
+    Unit u = mock(Unit.class);
+    when(u.getCode()).thenReturn("T2-51");
+    Complaint c = withHistory();
+    when(units.findAllById(any())).thenReturn(List.of(u));
+
+    var d = service.detail(c.getId(), true);
+
+    assertThat(d.authorName()).isEqualTo("Maria Autora");
+    assertThat(d.unitCode()).isEqualTo("T2-51");
+    assertThat(d.events().get(0).actorName()).isEqualTo("Maria Autora");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void queue_withoutAuthorView_returnsRowsWithoutAuthorOrUnit() {
+    Complaint c = persisted(ComplaintStatus.OPEN);
+    when(repo.findAll(any(Specification.class), any(Pageable.class)))
+        .thenReturn(new PageImpl<>(List.of(c)));
+    when(views.toViews(any(), any())).thenReturn(List.of(mock(ComplaintView.class)));
+
+    var page = service.queue(Set.of(), 0, 20, false);
+
+    assertThat(page.getContent()).hasSize(1);
+    assertThat(page.getContent().get(0).authorName()).isNull();
+    assertThat(page.getContent().get(0).unitCode()).isNull();
+    verifyNoInteractions(units);
+    verify(users, never()).findAllById(any());
   }
 }

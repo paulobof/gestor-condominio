@@ -7,10 +7,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import br.com.condominio.feature.complaint.dto.ComplaintAdminDetailView;
+import br.com.condominio.feature.complaint.dto.ComplaintEventView;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
 import br.com.condominio.support.MockAuth;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +33,7 @@ class ComplaintAdminControllerWebTest {
   private static final UUID UID = UUID.randomUUID();
   private static final UUID CID = UUID.randomUUID();
   private static final String PERM = "COMPLAINT_MANAGE";
+  private static final String AUTHOR = "COMPLAINT_AUTHOR_VIEW";
 
   @Autowired private MockMvc mvc;
   @MockBean private ComplaintAdminService service;
@@ -49,27 +52,69 @@ class ComplaintAdminControllerWebTest {
 
   @Test
   void queue_passesStatuses() throws Exception {
-    when(service.queue(anySet(), anyInt(), anyInt())).thenReturn(new PageImpl<>(List.of()));
+    when(service.queue(anySet(), anyInt(), anyInt(), eq(false)))
+        .thenReturn(new PageImpl<>(List.of()));
     mvc.perform(
             get("/api/admin/complaints")
                 .param("status", "READY", "IN_REVIEW")
                 .with(MockAuth.user(UID, PERM)))
         .andExpect(status().isOk());
-    verify(service).queue(Set.of(ComplaintStatus.READY, ComplaintStatus.IN_REVIEW), 0, 20);
+    verify(service).queue(Set.of(ComplaintStatus.READY, ComplaintStatus.IN_REVIEW), 0, 20, false);
   }
 
   @Test
-  void detail_includesAuthorAndUnit() throws Exception {
-    when(service.detail(CID)).thenReturn(detail());
-    mvc.perform(get("/api/admin/complaints/{id}", CID).with(MockAuth.user(UID, PERM)))
+  void detail_withAuthorView_includesAuthorAndUnit() throws Exception {
+    when(service.detail(CID, true)).thenReturn(detail());
+    mvc.perform(get("/api/admin/complaints/{id}", CID).with(MockAuth.user(UID, PERM, AUTHOR)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.authorName").value("Ana"))
         .andExpect(jsonPath("$.unitCode").value("T2-51"));
   }
 
   @Test
+  void detail_withoutAuthorView_asksServiceToHideAuthor() throws Exception {
+    when(service.detail(CID, false))
+        .thenReturn(
+            new ComplaintAdminDetailView(
+                ComplaintControllerWebTest.view(ComplaintStatus.IN_REVIEW),
+                null,
+                null,
+                List.of(
+                    new ComplaintEventView(
+                        ComplaintEventKind.CREATED, null, true, null, "OPEN", Instant.now()))));
+    mvc.perform(get("/api/admin/complaints/{id}", CID).with(MockAuth.user(UID, PERM)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.authorName").doesNotExist())
+        .andExpect(jsonPath("$.unitCode").doesNotExist())
+        .andExpect(jsonPath("$.events[0].actorName").doesNotExist())
+        .andExpect(jsonPath("$.events[0].byAuthor").value(true));
+    verify(service).detail(CID, false);
+  }
+
+  @Test
+  void queue_withAndWithoutAuthorView_passesFlag() throws Exception {
+    when(service.queue(anySet(), anyInt(), anyInt(), anyBoolean()))
+        .thenReturn(new PageImpl<>(List.of()));
+    mvc.perform(get("/api/admin/complaints").with(MockAuth.user(UID, PERM, AUTHOR)))
+        .andExpect(status().isOk());
+    verify(service).queue(Set.of(), 0, 20, true);
+    mvc.perform(get("/api/admin/complaints").with(MockAuth.user(UID, PERM)))
+        .andExpect(status().isOk());
+    verify(service).queue(Set.of(), 0, 20, false);
+  }
+
+  @Test
+  void action_withoutAuthorView_passesFalse() throws Exception {
+    when(service.markReady(CID, UID, false)).thenReturn(detail());
+    mvc.perform(post("/api/admin/complaints/{id}/ready", CID).with(MockAuth.user(UID, PERM)))
+        .andExpect(status().isOk());
+    verify(service).markReady(CID, UID, false);
+  }
+
+  @Test
   void startReview_invalidState_is409() throws Exception {
-    when(service.startReview(CID, UID)).thenThrow(new ComplaintException("INVALID_STATE", "x"));
+    when(service.startReview(CID, UID, false))
+        .thenThrow(new ComplaintException("INVALID_STATE", "x"));
     mvc.perform(post("/api/admin/complaints/{id}/start-review", CID).with(MockAuth.user(UID, PERM)))
         .andExpect(status().isConflict());
   }
@@ -86,7 +131,7 @@ class ComplaintAdminControllerWebTest {
 
   @Test
   void dueDate_past_is400WithCode() throws Exception {
-    when(service.setDueDate(eq(CID), eq(UID), any()))
+    when(service.setDueDate(eq(CID), eq(UID), any(), eq(false)))
         .thenThrow(new ComplaintException("DUE_DATE_PAST", "passado"));
     mvc.perform(
             put("/api/admin/complaints/{id}/due-date", CID)
@@ -99,7 +144,7 @@ class ComplaintAdminControllerWebTest {
 
   @Test
   void dueDate_passesParsedDate() throws Exception {
-    when(service.setDueDate(CID, UID, LocalDate.of(2026, 11, 30))).thenReturn(detail());
+    when(service.setDueDate(CID, UID, LocalDate.of(2026, 11, 30), false)).thenReturn(detail());
     mvc.perform(
             put("/api/admin/complaints/{id}/due-date", CID)
                 .with(MockAuth.user(UID, PERM))
@@ -110,14 +155,14 @@ class ComplaintAdminControllerWebTest {
 
   @Test
   void resolve_withoutBody_isAccepted() throws Exception {
-    when(service.resolve(CID, UID, null)).thenReturn(detail());
+    when(service.resolve(CID, UID, null, false)).thenReturn(detail());
     mvc.perform(post("/api/admin/complaints/{id}/resolve", CID).with(MockAuth.user(UID, PERM)))
         .andExpect(status().isOk());
   }
 
   @Test
   void response_passesText() throws Exception {
-    when(service.setSyndicResponse(CID, UID, "Pintor vem dia 30.")).thenReturn(detail());
+    when(service.setSyndicResponse(CID, UID, "Pintor vem dia 30.", false)).thenReturn(detail());
     mvc.perform(
             put("/api/admin/complaints/{id}/response", CID)
                 .with(MockAuth.user(UID, PERM))

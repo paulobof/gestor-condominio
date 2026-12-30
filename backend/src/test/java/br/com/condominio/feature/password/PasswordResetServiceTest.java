@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.auth.RefreshTokenRepository;
+import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.password.event.PasswordResetCompletedEvent;
 import br.com.condominio.feature.password.event.PasswordResetRequestedEvent;
 import br.com.condominio.feature.password.event.UserInvitedEvent;
@@ -35,6 +36,7 @@ class PasswordResetServiceTest {
   private PasswordResetTokenRepository tokenRepo;
   private PasswordHistoryRepository historyRepo;
   private RefreshTokenRepository refreshTokenRepo;
+  private PasskeyCredentialRepository passkeyRepo;
   private PasswordEncoder encoder;
   private PasswordResetProperties props;
   private ApplicationEventPublisher events;
@@ -47,6 +49,7 @@ class PasswordResetServiceTest {
     tokenRepo = mock(PasswordResetTokenRepository.class);
     historyRepo = mock(PasswordHistoryRepository.class);
     refreshTokenRepo = mock(RefreshTokenRepository.class);
+    passkeyRepo = mock(PasskeyCredentialRepository.class);
     encoder = mock(PasswordEncoder.class);
     props = new PasswordResetProperties();
     props.setTtl(Duration.ofMinutes(30));
@@ -60,6 +63,7 @@ class PasswordResetServiceTest {
             tokenRepo,
             historyRepo,
             refreshTokenRepo,
+            passkeyRepo,
             encoder,
             props,
             events);
@@ -191,6 +195,7 @@ class PasswordResetServiceTest {
     assertThat(u.getPhoneVerifiedAt()).isAfterOrEqualTo(before);
     verify(historyRepo).save(any(PasswordHistory.class));
     verify(refreshTokenRepo).revokeAllByUserId(eq(userId), eq("password_reset"));
+    verify(passkeyRepo).softDeleteAllByUserId(userId);
     verify(events).publishEvent(any(PasswordResetCompletedEvent.class));
   }
 

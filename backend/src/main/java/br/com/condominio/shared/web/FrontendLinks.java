@@ -29,6 +29,11 @@ public class FrontendLinks {
     return u.getScheme() + "://" + u.getRawAuthority();
   }
 
+  /** Origem do frontend, sem barra final. */
+  public String base() {
+    return base;
+  }
+
   /** Reclamação como o morador vê. */
   public String complaint(UUID id) {
     return base + "/reclamacoes/" + id;

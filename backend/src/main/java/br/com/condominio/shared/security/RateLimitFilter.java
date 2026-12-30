@@ -29,6 +29,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
   private final RateLimitProperties props;
   private final ObjectMapper objectMapper;
   private final Map<String, Bucket> loginBuckets = new ConcurrentHashMap<>();
+  private final Map<String, Bucket> passkeyOptionsBuckets = new ConcurrentHashMap<>();
   private final Map<String, Bucket> refreshBuckets = new ConcurrentHashMap<>();
 
   public RateLimitFilter(RateLimitProperties props, ObjectMapper objectMapper) {
@@ -46,11 +47,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
       return;
     }
     Bucket bucket = null;
-    if ("/api/auth/login".equals(path)) {
+    // Senha e biometria dividem a mesma cota: trocar de método não rende tentativas extras.
+    if ("/api/auth/login".equals(path) || "/api/auth/login/passkey".equals(path)) {
       bucket =
           loginBuckets.computeIfAbsent(
               clientIp(request),
               k -> newBucket(props.getLoginPerMinPerIp(), Duration.ofMinutes(1)));
+    } else if ("/api/auth/login/passkey/options".equals(path)) {
+      bucket =
+          passkeyOptionsBuckets.computeIfAbsent(
+              clientIp(request),
+              k -> newBucket(props.getPasskeyOptionsPerMinPerIp(), Duration.ofMinutes(1)));
     } else if ("/api/auth/refresh".equals(path)) {
       bucket =
           refreshBuckets.computeIfAbsent(

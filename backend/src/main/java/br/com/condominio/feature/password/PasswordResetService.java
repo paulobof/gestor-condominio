@@ -1,6 +1,7 @@
 package br.com.condominio.feature.password;
 
 import br.com.condominio.feature.auth.RefreshTokenRepository;
+import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.password.event.PasswordResetCompletedEvent;
 import br.com.condominio.feature.password.event.PasswordResetRequestedEvent;
 import br.com.condominio.feature.password.event.UserInvitedEvent;
@@ -36,8 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  * convite e publica {@link UserInvitedEvent} — a pessoa cria a própria senha pelo link.
  *
  * <p><b>consumeReset:</b> valida hash + expiração + não-usado, troca a senha do usuário, registra
- * em {@link PasswordHistory} (anti-reuso das últimas 5), revoga refresh tokens, publica {@link
- * PasswordResetCompletedEvent}. Também marca o telefone como verificado (o link chegou por ele).
+ * em {@link PasswordHistory} (anti-reuso das últimas 5), revoga refresh tokens e biometrias,
+ * publica {@link PasswordResetCompletedEvent}. Também marca o telefone como verificado (o link
+ * chegou por ele).
  */
 @Service
 @RequiredArgsConstructor
@@ -53,6 +55,7 @@ public class PasswordResetService {
   private final PasswordResetTokenRepository tokenRepo;
   private final PasswordHistoryRepository historyRepo;
   private final RefreshTokenRepository refreshTokenRepo;
+  private final PasskeyCredentialRepository passkeyRepo;
   private final PasswordEncoder passwordEncoder;
   private final PasswordResetProperties props;
   private final ApplicationEventPublisher events;
@@ -167,6 +170,8 @@ public class PasswordResetService {
     tokenRepo.save(token);
 
     refreshTokenRepo.revokeAllByUserId(user.getId(), "password_reset");
+    // Reset é recuperação de conta: uma biometria cadastrada por um invasor não pode sobreviver.
+    passkeyRepo.softDeleteAllByUserId(user.getId());
 
     events.publishEvent(
         new PasswordResetCompletedEvent(user.getId(), user.getPhone(), user.getGreetingName()));

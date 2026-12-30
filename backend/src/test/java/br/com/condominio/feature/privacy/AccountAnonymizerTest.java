@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.auth.RefreshTokenRepository;
+import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.unit.Unit;
 import br.com.condominio.feature.unit.UnitRepository;
 import br.com.condominio.feature.user.User;
@@ -24,6 +25,7 @@ class AccountAnonymizerTest {
   private UserEmailRepository emailRepo;
   private UnitRepository unitRepo;
   private RefreshTokenRepository refreshTokenRepo;
+  private PasskeyCredentialRepository passkeyRepo;
   private AccountAnonymizer anonymizer;
 
   private final UUID userId = UUID.randomUUID();
@@ -35,7 +37,9 @@ class AccountAnonymizerTest {
     emailRepo = mock(UserEmailRepository.class);
     unitRepo = mock(UnitRepository.class);
     refreshTokenRepo = mock(RefreshTokenRepository.class);
-    anonymizer = new AccountAnonymizer(userRepo, emailRepo, unitRepo, refreshTokenRepo);
+    passkeyRepo = mock(PasskeyCredentialRepository.class);
+    anonymizer =
+        new AccountAnonymizer(userRepo, emailRepo, unitRepo, refreshTokenRepo, passkeyRepo);
   }
 
   @Test
@@ -54,6 +58,7 @@ class AccountAnonymizerTest {
     assertThat(secondary.getEmail()).doesNotContain("ana").isNotEqualTo(primary.getEmail());
     verify(userRepo).save(user);
     verify(refreshTokenRepo).revokeAllByUserId(userId, "inactivity");
+    verify(passkeyRepo).anonymizeAllByUserId(userId);
     verifyNoInteractions(unitRepo);
   }
 

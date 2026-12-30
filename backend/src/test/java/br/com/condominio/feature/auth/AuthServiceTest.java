@@ -107,4 +107,40 @@ class AuthServiceTest {
 
     assertThatThrownBy(() -> service.refresh("raw")).isInstanceOf(SecurityException.class);
   }
+
+  // ===== entrada já verificada (biometria): mesma sessão, mesmos bloqueios =====
+
+  @Test
+  void loginVerified_abreAMesmaSessaoDoLoginComSenha() {
+    ReflectionTestUtils.setField(user, "mustChangePassword", true);
+
+    AuthService.LoginResult byPassword = service.login("ana@x.com", "certa", true);
+    AuthService.LoginResult byPasskey = service.loginVerified(userId, true);
+
+    assertThat(byPasskey).isEqualTo(byPassword);
+    assertThat(byPasskey.user().mustChangePassword()).isTrue();
+    assertThat(user.getLastLoginAt()).isNotNull();
+  }
+
+  @Test
+  void loginVerified_contaRemovidaInativaOuBloqueada_eRecusada() {
+    when(attempts.isLocked(userId)).thenReturn(true);
+    assertVerifiedLoginRejected();
+
+    when(attempts.isLocked(userId)).thenReturn(false);
+    for (UserStatus s : UserStatus.values()) {
+      if (s == UserStatus.ACTIVE) continue;
+      ReflectionTestUtils.setField(user, "status", s);
+      assertVerifiedLoginRejected();
+    }
+
+    when(userRepo.findById(userId)).thenReturn(Optional.empty());
+    assertVerifiedLoginRejected();
+    verifyNoInteractions(refreshTokens);
+  }
+
+  private void assertVerifiedLoginRejected() {
+    assertThatThrownBy(() -> service.loginVerified(userId, true))
+        .isInstanceOf(BadCredentialsException.class);
+  }
 }

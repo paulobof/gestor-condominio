@@ -95,6 +95,11 @@ app:
     cookie:
       domain: ${APP_COOKIE_DOMAIN:}
       secure: ${APP_COOKIE_SECURE:false}
+  # Login com biometria (WebAuthn). Em branco, deriva do que o ambiente já tem: RP ID = domínio do
+  # cookie (se o frontend estiver nele) ou host do frontend; origens = as do CORS.
+  webauthn:
+    rp-id: ${APP_WEBAUTHN_RP_ID:}
+    allowed-origins: ${APP_WEBAUTHN_ALLOWED_ORIGINS:}
   ratelimit:
     login-per-min-per-ip: 5
     login-lockout-attempts: 10

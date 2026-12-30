@@ -8,6 +8,7 @@ import br.com.condominio.feature.document.DocumentException;
 import br.com.condominio.feature.faq.FaqException;
 import br.com.condominio.feature.info.InfoException;
 import br.com.condominio.feature.parkingrental.ParkingRentalException;
+import br.com.condominio.feature.passkey.PasskeyException;
 import br.com.condominio.feature.password.PasswordResetException;
 import br.com.condominio.feature.privacy.PrivacyException;
 import br.com.condominio.feature.recommendation.RecommendationException;
@@ -247,6 +248,26 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiError> handleSelfProfile(SelfProfileException ex) {
     HttpStatus status =
         "USER_NOT_FOUND".equals(ex.getCode()) ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+    return ResponseEntity.status(status)
+        .body(
+            ApiError.of(
+                status.value(),
+                status.getReasonPhrase(),
+                ex.getCode(),
+                ex.getMessage(),
+                requestId()));
+  }
+
+  @ExceptionHandler(PasskeyException.class)
+  public ResponseEntity<ApiError> handlePasskey(PasskeyException ex) {
+    HttpStatus status =
+        switch (ex.getCode()) {
+          case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
+          case "LIMIT_REACHED" -> HttpStatus.CONFLICT;
+          case "TOO_MANY_ATTEMPTS" -> HttpStatus.TOO_MANY_REQUESTS;
+          case "PASSKEY_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
+          default -> HttpStatus.BAD_REQUEST;
+        };
     return ResponseEntity.status(status)
         .body(
             ApiError.of(

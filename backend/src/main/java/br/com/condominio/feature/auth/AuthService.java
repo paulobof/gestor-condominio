@@ -57,10 +57,21 @@ public class AuthService {
       attemptTracker.recordFailure(user.getId());
       throw new BadCredentialsException("Invalid credentials");
     }
-    attemptTracker.recordSuccess(user.getId());
-    user.recordLogin(Instant.now());
-    RefreshTokenService.IssuedToken issued = refreshTokenService.issueNew(user.getId(), rememberMe);
-    return buildLoginResult(user, userEmail, issued);
+    return openSession(user, userEmail, rememberMe);
+  }
+
+  /**
+   * Abre a sessão de quem já provou a identidade por outro meio (biometria). Vale a mesma régua do
+   * login com senha: conta existente, ativa e sem bloqueio por tentativas.
+   */
+  @Transactional
+  public LoginResult loginVerified(UUID userId, boolean rememberMe) {
+    User user = userRepo.findById(userId).orElse(null);
+    if (user == null || user.getStatus() != UserStatus.ACTIVE || attemptTracker.isLocked(userId)) {
+      log.info("Verified login rejected for userId={}", userId);
+      throw new BadCredentialsException("Account not available");
+    }
+    return openSession(user, primaryEmail(userId), rememberMe);
   }
 
   @Transactional
@@ -100,6 +111,12 @@ public class AuthService {
   // ──────────────────────────────────────────────────────────────────────────
   // Internal helpers
   // ──────────────────────────────────────────────────────────────────────────
+
+  private LoginResult openSession(User user, UserEmail email, boolean rememberMe) {
+    attemptTracker.recordSuccess(user.getId());
+    user.recordLogin(Instant.now());
+    return buildLoginResult(user, email, refreshTokenService.issueNew(user.getId(), rememberMe));
+  }
 
   private LoginResult buildLoginResult(
       User user, UserEmail primaryEmail, RefreshTokenService.IssuedToken issued) {

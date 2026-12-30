@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "app.ratelimit")
 public class RateLimitProperties {
   private int loginPerMinPerIp = 5;
+  private int passkeyOptionsPerMinPerIp = 20;
   private int refreshPerMinPerIp = 10;
   private int loginLockoutAttempts = 10;
   private Duration loginLockoutWindow = Duration.ofMinutes(30);

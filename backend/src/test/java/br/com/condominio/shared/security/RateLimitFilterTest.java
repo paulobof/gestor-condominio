@@ -36,4 +36,29 @@ class RateLimitFilterTest {
     filter.doFilter(req, res, chain);
     assertThat(res.getStatus()).isEqualTo(429);
   }
+
+  @Test
+  void biometriaDivideACotaDoLoginComSenha_eTemCotaPropriaNasOpcoes() throws Exception {
+    RateLimitProperties props = new RateLimitProperties();
+    props.setLoginPerMinPerIp(2);
+    props.setPasskeyOptionsPerMinPerIp(1);
+    RateLimitFilter filter =
+        new RateLimitFilter(props, new ObjectMapper().registerModule(new JavaTimeModule()));
+
+    assertThat(post(filter, "/api/auth/login")).isEqualTo(200);
+    assertThat(post(filter, "/api/auth/login/passkey")).isEqualTo(200);
+    assertThat(post(filter, "/api/auth/login/passkey")).isEqualTo(429);
+    assertThat(post(filter, "/api/auth/login")).isEqualTo(429);
+    assertThat(post(filter, "/api/auth/login/passkey/options")).isEqualTo(200);
+    assertThat(post(filter, "/api/auth/login/passkey/options")).isEqualTo(429);
+  }
+
+  private int post(RateLimitFilter filter, String path) throws Exception {
+    MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
+    req.setServletPath(path);
+    req.setRemoteAddr("2.2.2.2");
+    MockHttpServletResponse res = new MockHttpServletResponse();
+    filter.doFilter(req, res, new MockFilterChain());
+    return res.getStatus();
+  }
 }

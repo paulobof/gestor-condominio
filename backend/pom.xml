@@ -21,6 +21,23 @@
         <springdoc.version>2.6.0</springdoc.version>
     </properties>
 
+    <!-- A lib de WebAuthn declara estas duas por intervalo de versao; sem fixar, o Maven resolve
+         para a mais nova disponivel no dia (inclusive cbor 5.0.0-alpha). -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.4.8-jre</version>
+            </dependency>
+            <dependency>
+                <groupId>com.upokecenter</groupId>
+                <artifactId>cbor</artifactId>
+                <version>4.5.6</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -114,6 +131,12 @@
             <artifactId>jjwt-jackson</artifactId>
             <version>0.12.6</version>
             <scope>runtime</scope>
+        </dependency>
+        <!-- WebAuthn / passkeys (login com biometria) -->
+        <dependency>
+            <groupId>com.yubico</groupId>
+            <artifactId>webauthn-server-core</artifactId>
+            <version>2.10.1</version>
         </dependency>
         <!-- Password Validation -->
         <dependency>

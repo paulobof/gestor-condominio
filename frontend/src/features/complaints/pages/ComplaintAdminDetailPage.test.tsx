@@ -15,6 +15,8 @@ vi.mock('../api/complaintsApi', async (orig) => {
     adminSetDueDate: vi.fn(),
     adminResolve: vi.fn(),
     adminSetSyndicResponse: vi.fn(),
+    adminDisapprove: vi.fn(),
+    chargeSyndic: vi.fn(),
     getCatalog: vi.fn(),
     getComplaintPhotoUrl: vi.fn(),
   };
@@ -27,6 +29,8 @@ import {
   adminReject,
   adminSetDueDate,
   adminSetSyndicResponse,
+  adminDisapprove,
+  chargeSyndic,
   getCatalog,
   type AdminComplaintDetail,
   type ComplaintStatus,
@@ -161,5 +165,65 @@ describe('ComplaintAdminDetailPage', () => {
     await waitFor(() =>
       expect(adminSetSyndicResponse).toHaveBeenCalledWith('c1', 'Pintor vem dia 30.')
     );
+  });
+
+  it('encaminhada sem resposta: cobrar síndica e mostrar a última cobrança', async () => {
+    const d = detail('FORWARDED');
+    vi.mocked(adminDetail)
+      .mockResolvedValueOnce(d)
+      .mockResolvedValueOnce({
+        ...d,
+        complaint: { ...d.complaint, lastChargedAt: '2026-12-29T15:00:00Z' },
+      });
+    vi.mocked(chargeSyndic).mockResolvedValue({ count: 1, chargedAt: '2026-12-29T15:00:00Z' });
+    renderAt();
+    expect(await screen.findByText('A síndica ainda não foi cobrada.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cobrar síndica' }));
+    await waitFor(() => expect(chargeSyndic).toHaveBeenCalledWith(['c1']));
+    expect(await screen.findByText('Última cobrança em 29/12/2026')).toBeInTheDocument();
+  });
+
+  it('encaminhada respondida e no prazo: sem botão de cobrar', async () => {
+    const d = detail('FORWARDED');
+    vi.mocked(adminDetail).mockResolvedValue({
+      ...d,
+      complaint: { ...d.complaint, syndicResponse: 'Ok', dueDate: '2999-01-01' },
+    });
+    renderAt();
+    await screen.findByText('A síndica ainda não foi cobrada.');
+    expect(screen.queryByRole('button', { name: 'Cobrar síndica' })).not.toBeInTheDocument();
+  });
+
+  it('reprova em nome da síndica com motivo', async () => {
+    vi.mocked(adminDetail).mockResolvedValue(detail('FORWARDED'));
+    vi.mocked(adminDisapprove).mockResolvedValue(detail('DISAPPROVED'));
+    renderAt();
+    await userEvent.click(await screen.findByRole('button', { name: 'Reprovar (pela síndica)' }));
+    await userEvent.type(screen.getByLabelText('Motivo da reprovação'), 'Área privativa');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar reprovação' }));
+    await waitFor(() => expect(adminDisapprove).toHaveBeenCalledWith('c1', 'Área privativa'));
+  });
+
+  it('histórico marca o que foi registrado em nome da síndica e mostra a avaliação', async () => {
+    const d = detail('RESOLVED');
+    vi.mocked(adminDetail).mockResolvedValue({
+      ...d,
+      complaint: { ...d.complaint, ratingScore: 4, ratingComment: 'Rápido' },
+      events: [
+        {
+          kind: 'STATUS_CHANGED',
+          actorName: 'Gestor',
+          onBehalfOfSyndic: true,
+          fromValue: 'FORWARDED',
+          toValue: 'RESOLVED',
+          createdAt: '2026-12-20T12:00:00Z',
+        },
+      ],
+    });
+    renderAt();
+    expect(
+      await screen.findByText(/Gestor: Encaminhada → Resolvida \(em nome da síndica\)/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Avaliação do morador: ★★★★ \(4\/5\) — Rápido/)).toBeInTheDocument();
   });
 });

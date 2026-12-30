@@ -12,6 +12,9 @@ vi.mock('../api/complaintsApi', async (orig) => {
     previewBatch: vi.fn(),
     createBatch: vi.fn(),
     listBatches: vi.fn(),
+    getSyndicContact: vi.fn(),
+    setSyndicPhone: vi.fn(),
+    sendBatchToSyndic: vi.fn(),
   };
 });
 
@@ -19,8 +22,11 @@ import { ComplaintForwardPage } from './ComplaintForwardPage';
 import {
   adminQueue,
   createBatch,
+  getSyndicContact,
   listBatches,
   previewBatch,
+  sendBatchToSyndic,
+  setSyndicPhone,
   type Complaint,
 } from '../api/complaintsApi';
 import { toast } from 'sonner';
@@ -64,6 +70,12 @@ beforeEach(() => {
     number: 0,
   });
   vi.mocked(listBatches).mockResolvedValue([]);
+  vi.mocked(getSyndicContact).mockResolvedValue({
+    source: 'USER',
+    available: true,
+    maskedPhone: '••••7777',
+    configuredPhone: null,
+  });
   vi.mocked(previewBatch).mockResolvedValue({ text: 'Reclamações — LOTE', count: 1 });
   vi.mocked(createBatch).mockResolvedValue({
     id: 'b1',
@@ -103,7 +115,7 @@ describe('ComplaintForwardPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Copiar' }));
     expect(writeText).toHaveBeenCalledWith('Reclamações — LOTE');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Já enviei por fora: confirmar' }));
     await userEvent.click(screen.getByRole('button', { name: /sim, marcar como encaminhadas/i }));
     await waitFor(() => expect(createBatch).toHaveBeenCalledWith(['b'], 'Reclamações — LOTE'));
     expect(toast.success).toHaveBeenCalledWith('1 reclamação(ões) encaminhada(s).');
@@ -119,7 +131,7 @@ describe('ComplaintForwardPage', () => {
     await screen.findAllByRole('checkbox');
     await userEvent.click(screen.getByRole('button', { name: 'Gerar texto' }));
     await screen.findByDisplayValue('Reclamações — LOTE');
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Já enviei por fora: confirmar' }));
     await userEvent.click(screen.getByRole('button', { name: /sim, marcar como encaminhadas/i }));
 
     await waitFor(() =>
@@ -145,7 +157,7 @@ describe('ComplaintForwardPage', () => {
     await screen.findAllByRole('checkbox');
     await userEvent.click(screen.getByRole('button', { name: 'Gerar texto' }));
     await screen.findByDisplayValue('Reclamações — LOTE');
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Já enviei por fora: confirmar' }));
     await userEvent.click(screen.getByRole('button', { name: /sim, marcar como encaminhadas/i }));
 
     await waitFor(() =>
@@ -187,5 +199,47 @@ describe('ComplaintForwardPage', () => {
     expect(await screen.findAllByRole('checkbox')).toHaveLength(3);
     expect(adminQueue).toHaveBeenCalledWith(['READY'], 1);
     expect(screen.getByText(/Aceitas, aguardando envio à síndica \(3\)/)).toBeInTheDocument();
+  });
+
+  it('"Enviar para a síndica" envia o lote pelo WhatsApp com o texto exibido', async () => {
+    vi.mocked(sendBatchToSyndic).mockResolvedValue({
+      id: 'b1',
+      sentAt: '2026-10-17T12:00:00Z',
+      sentByName: 'Admin',
+      complaintCount: 2,
+      renderedText: 'Reclamações — LOTE',
+    });
+    renderPage();
+    expect(await screen.findByText(/síndica no app \(••••7777\)/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Gerar texto' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar para a síndica' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, enviar por WhatsApp' }));
+    await waitFor(() =>
+      expect(sendBatchToSyndic).toHaveBeenCalledWith(['a', 'b'], 'Reclamações — LOTE')
+    );
+    expect(createBatch).not.toHaveBeenCalled();
+  });
+
+  it('sem destino: botão de enviar desabilitado com explicação; salvar o WhatsApp da síndica', async () => {
+    vi.mocked(getSyndicContact).mockResolvedValue({
+      source: 'NONE',
+      available: false,
+      maskedPhone: null,
+      configuredPhone: null,
+    });
+    vi.mocked(setSyndicPhone).mockResolvedValue({
+      source: 'SETTING',
+      available: true,
+      maskedPhone: '••••6666',
+      configuredPhone: '11977776666',
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Gerar texto' }));
+    expect(await screen.findByRole('button', { name: 'Enviar para a síndica' })).toBeDisabled();
+    expect(screen.getAllByText(/Não há para onde enviar/).length).toBeGreaterThan(0);
+    await userEvent.type(screen.getByLabelText('WhatsApp da síndica'), '11977776666');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar número' }));
+    await waitFor(() => expect(setSyndicPhone).toHaveBeenCalledWith('11977776666'));
+    expect(await screen.findByRole('button', { name: 'Enviar para a síndica' })).toBeEnabled();
   });
 });

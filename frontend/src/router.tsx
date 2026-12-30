@@ -35,6 +35,8 @@ import { ComplaintsAdminPage } from '@/features/complaints/pages/ComplaintsAdmin
 import { ComplaintAdminDetailPage } from '@/features/complaints/pages/ComplaintAdminDetailPage';
 import { ComplaintForwardPage } from '@/features/complaints/pages/ComplaintForwardPage';
 import { ComplaintCatalogPage } from '@/features/complaints/pages/ComplaintCatalogPage';
+import { SyndicComplaintsPage } from '@/features/complaints/pages/SyndicComplaintsPage';
+import { SyndicComplaintDetailPage } from '@/features/complaints/pages/SyndicComplaintDetailPage';
 import { ParkingRentalDetailPage } from '@/features/parking-rentals/pages/ParkingRentalDetailPage';
 import { ParkingRentalFormPage } from '@/features/parking-rentals/pages/ParkingRentalFormPage';
 import { DocumentsPage } from '@/features/documents/pages/DocumentsPage';
@@ -120,6 +122,8 @@ const router = createBrowserRouter([
           { path: '/admin/reclamacoes/encaminhar', element: <ComplaintForwardPage /> },
           { path: '/admin/reclamacoes/catalogo', element: <ComplaintCatalogPage /> },
           { path: '/admin/reclamacoes/:id', element: <ComplaintAdminDetailPage /> },
+          { path: '/sindica/reclamacoes', element: <SyndicComplaintsPage /> },
+          { path: '/sindica/reclamacoes/:id', element: <SyndicComplaintDetailPage /> },
           // Endereços antigos (feature se chamava "Chamados"): mantém favoritos funcionando.
           { path: '/chamados/*', element: <LegacyComplaintsRedirect /> },
           { path: '/admin/chamados/*', element: <LegacyComplaintsRedirect /> },

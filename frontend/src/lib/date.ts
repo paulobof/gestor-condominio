@@ -26,3 +26,8 @@ export function formatInstantBR(value: string | null | undefined): string {
   if (!value) return '—';
   return formatInTimeZone(value, 'America/Sao_Paulo', 'dd/MM/yyyy');
 }
+
+/** Hoje (`yyyy-MM-dd`) no fuso America/Sao_Paulo — para comparar com `LocalDate` do backend. */
+export function todayIsoSP(now: Date = new Date()): string {
+  return formatInTimeZone(now, 'America/Sao_Paulo', 'yyyy-MM-dd');
+}

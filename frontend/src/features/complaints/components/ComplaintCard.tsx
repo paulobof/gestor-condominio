@@ -63,6 +63,9 @@ export function ComplaintCard({
           {c.status === 'REJECTED' && c.rejectionReason && (
             <p className="text-sm text-red-800">Motivo: {c.rejectionReason}</p>
           )}
+          {c.status === 'DISAPPROVED' && c.disapprovalReason && (
+            <p className="text-sm text-rose-800">Reprovada pela síndica: {c.disapprovalReason}</p>
+          )}
         </div>
         {thumb && (
           <img

@@ -3,13 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
 vi.mock('../api/complaintsApi', async (orig) => {
   const actual = await orig<typeof import('../api/complaintsApi')>();
-  return { ...actual, adminQueue: vi.fn() };
+  return { ...actual, adminQueue: vi.fn(), chargeSyndic: vi.fn() };
 });
 
 import { ComplaintsAdminPage } from './ComplaintsAdminPage';
-import { adminQueue, type Complaint } from '../api/complaintsApi';
+import { adminQueue, chargeSyndic, type Complaint } from '../api/complaintsApi';
 
 const c: Complaint = {
   id: 'c1',
@@ -106,5 +108,37 @@ describe('ComplaintsAdminPage', () => {
     expect(screen.getByText(/Ana Souza/)).toBeInTheDocument();
     expect(adminQueue).toHaveBeenLastCalledWith(['OPEN', 'IN_REVIEW', 'READY'], 1);
     expect(screen.queryByRole('button', { name: 'Carregar mais' })).not.toBeInTheDocument();
+  });
+
+  it('encaminhadas: cobra em lote as sem resposta e mostra a última cobrança', async () => {
+    const page = (content: object[]) => ({ content, totalElements: 2, totalPages: 1, number: 0 });
+    vi.mocked(adminQueue).mockResolvedValue(
+      page([
+        {
+          complaint: { ...c, status: 'FORWARDED', lastChargedAt: '2026-12-28T15:00:00Z' },
+        },
+        {
+          complaint: {
+            ...c,
+            id: 'c2',
+            code: 8,
+            status: 'FORWARDED',
+            syndicResponse: 'Ok',
+            dueDate: '2999-01-01',
+          },
+        },
+      ]) as never
+    );
+    vi.mocked(chargeSyndic).mockResolvedValue({ count: 1, chargedAt: '2026-12-30T12:00:00Z' });
+    render(
+      <MemoryRouter>
+        <ComplaintsAdminPage />
+      </MemoryRouter>
+    );
+    await userEvent.click(await screen.findByRole('tab', { name: 'Encaminhadas' }));
+    expect(await screen.findByText('Última cobrança em 28/12/2026')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cobrar síndica (1)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar cobrança por WhatsApp' }));
+    expect(chargeSyndic).toHaveBeenCalledWith(['c1']);
   });
 });

@@ -1,9 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { Send, ListTree } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Page, PageHeader } from '@/components/layout/Page';
-import { adminQueue, type AdminComplaintRow, type ComplaintStatus } from '../api/complaintsApi';
+import {
+  adminQueue,
+  backendMessage,
+  chargeSyndic,
+  isChargeable,
+  type AdminComplaintRow,
+  type ComplaintStatus,
+} from '../api/complaintsApi';
+import { formatInstantBR, todayIsoSP } from '@/lib/date';
 import { StatusBadge } from '../components/StatusBadge';
 
 const TABS: { key: string; label: string; statuses: ComplaintStatus[] }[] = [
@@ -11,6 +20,7 @@ const TABS: { key: string; label: string; statuses: ComplaintStatus[] }[] = [
   { key: 'forwarded', label: 'Encaminhadas', statuses: ['FORWARDED'] },
   { key: 'resolved', label: 'Resolvidas', statuses: ['RESOLVED'] },
   { key: 'rejected', label: 'Recusadas', statuses: ['REJECTED'] },
+  { key: 'disapproved', label: 'Reprovadas', statuses: ['DISAPPROVED'] },
 ];
 
 export function ComplaintsAdminPage() {
@@ -19,6 +29,10 @@ export function ComplaintsAdminPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState({ number: 0, totalPages: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [confirmingCharge, setConfirmingCharge] = useState(false);
+  const [charging, setCharging] = useState(false);
+  const refresh = useCallback(() => setReload((n) => n + 1), []);
 
   useEffect(() => {
     let active = true;
@@ -38,7 +52,24 @@ export function ComplaintsAdminPage() {
     return () => {
       active = false;
     };
-  }, [tab]);
+  }, [tab, reload]);
+
+  const today = todayIsoSP();
+  const chargeable = rows.filter((r) => isChargeable(r.complaint, today)).map((r) => r.complaint);
+
+  const chargeAll = async () => {
+    setCharging(true);
+    try {
+      const r = await chargeSyndic(chargeable.map((c) => c.id));
+      toast.success(`Cobrança enviada à síndica (${r.count} reclamação(ões)).`);
+      setConfirmingCharge(false);
+      refresh();
+    } catch (err) {
+      toast.error(backendMessage(err, 'Não foi possível cobrar a síndica.'));
+    } finally {
+      setCharging(false);
+    }
+  };
 
   const loadMore = () => {
     setLoadingMore(true);
@@ -87,6 +118,36 @@ export function ComplaintsAdminPage() {
         ))}
       </div>
 
+      {tab.key === 'forwarded' && !loading && chargeable.length > 0 && (
+        <div className="space-y-2 rounded-md border p-3">
+          <p className="text-sm">
+            {chargeable.length} encaminhada(s) sem resposta da síndica ou com prazo vencido.
+          </p>
+          {!confirmingCharge ? (
+            <Button
+              variant="outline"
+              className="min-h-[44px]"
+              onClick={() => setConfirmingCharge(true)}
+            >
+              Cobrar síndica ({chargeable.length})
+            </Button>
+          ) : (
+            <div role="alertdialog" aria-label="Confirmar cobrança" className="flex gap-2">
+              <Button className="min-h-[44px]" disabled={charging} onClick={chargeAll}>
+                Enviar cobrança por WhatsApp
+              </Button>
+              <Button
+                variant="outline"
+                className="min-h-[44px]"
+                onClick={() => setConfirmingCharge(false)}
+              >
+                Voltar
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {loading && <p>Carregando…</p>}
       {!loading && rows.length === 0 && (
         <p className="text-muted-foreground">Nenhuma reclamação.</p>
@@ -105,6 +166,11 @@ export function ComplaintsAdminPage() {
                 {authorName && (
                   <p className="text-sm text-muted-foreground">
                     {authorName} · {unitCode ?? '—'}
+                  </p>
+                )}
+                {c.status === 'FORWARDED' && c.lastChargedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Última cobrança em {formatInstantBR(c.lastChargedAt)}
                   </p>
                 )}
               </div>

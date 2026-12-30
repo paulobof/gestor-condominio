@@ -5,14 +5,20 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api/complaintsApi', async (orig) => {
   const actual = await orig<typeof import('../api/complaintsApi')>();
-  return { ...actual, listBoard: vi.fn(), listMine: vi.fn(), getCatalog: vi.fn() };
+  return {
+    ...actual,
+    listBoard: vi.fn(),
+    listMine: vi.fn(),
+    listUnit: vi.fn(),
+    getCatalog: vi.fn(),
+  };
 });
 
 vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
 
 import { ComplaintsPage } from './ComplaintsPage';
 import { useAuth } from '@/features/auth/useAuth';
-import { getCatalog, listBoard, listMine, type Complaint } from '../api/complaintsApi';
+import { getCatalog, listBoard, listMine, listUnit, type Complaint } from '../api/complaintsApi';
 
 const base: Complaint = {
   id: 'c1',
@@ -177,5 +183,22 @@ describe('ComplaintsPage', () => {
       status: 'RESOLVED',
       page: 0,
     });
+  });
+
+  it('aba "Da minha unidade" lista as reclamações da unidade', async () => {
+    vi.mocked(listUnit).mockResolvedValue([
+      { ...base, id: 'c3', code: 130, status: 'IN_REVIEW', description: 'Vazamento na área' },
+    ]);
+    renderPage();
+    await userEvent.click(await screen.findByRole('tab', { name: 'Da minha unidade' }));
+    expect(await screen.findByText(/#130/)).toBeInTheDocument();
+    expect(listUnit).toHaveBeenCalled();
+  });
+
+  it('sem unidade não mostra a aba da unidade', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', unitId: null } } as never);
+    renderPage();
+    await screen.findByRole('tab', { name: 'Mural' });
+    expect(screen.queryByRole('tab', { name: 'Da minha unidade' })).not.toBeInTheDocument();
   });
 });

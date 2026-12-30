@@ -6,7 +6,8 @@ export type ComplaintStatus =
   | 'READY'
   | 'FORWARDED'
   | 'RESOLVED'
-  | 'REJECTED';
+  | 'REJECTED'
+  | 'DISAPPROVED';
 
 export const STATUS_LABEL: Record<ComplaintStatus, string> = {
   OPEN: 'Aberta',
@@ -15,7 +16,13 @@ export const STATUS_LABEL: Record<ComplaintStatus, string> = {
   FORWARDED: 'Encaminhada',
   RESOLVED: 'Resolvida',
   REJECTED: 'Recusada',
+  DISAPPROVED: 'Reprovada',
 };
+
+/** O autor cancela até antes de encaminhar à síndica. */
+export const CANCELLABLE: ComplaintStatus[] = ['OPEN', 'IN_REVIEW', 'READY'];
+/** O autor reabre depois de finalizada (resolvida, reprovada pela síndica ou recusada). */
+export const REOPENABLE: ComplaintStatus[] = ['RESOLVED', 'DISAPPROVED', 'REJECTED'];
 
 export interface ComplaintPhoto {
   id: string;
@@ -37,13 +44,24 @@ export interface Complaint {
   status: ComplaintStatus;
   dueDate: string | null;
   rejectionReason: string | null;
+  /** Motivo da reprovação pela síndica. */
+  disapprovalReason?: string | null;
+  /** Último motivo de reabertura informado pelo autor. */
+  reopenReason?: string | null;
   resolutionNote: string | null;
   syndicResponse: string | null;
   syndicResponseAt: string | null;
   createdAt: string;
   forwardedAt: string | null;
   resolvedAt: string | null;
+  /** Última cobrança enviada à síndica. */
+  lastChargedAt?: string | null;
+  /** Avaliação da solução (1-5): só para o autor e para a gestão/síndica. */
+  ratingScore?: number | null;
+  ratingComment?: string | null;
   editable: boolean;
+  /** O leitor é o autor: só ele edita, cancela, reabre e avalia. */
+  mine?: boolean;
   photos: ComplaintPhoto[];
 }
 
@@ -96,10 +114,15 @@ export interface ComplaintEvent {
     | 'PHOTO_ADDED'
     | 'PHOTO_REMOVED'
     | 'CANCELLED'
-    | 'RESPONSE_SET';
+    | 'RESPONSE_SET'
+    | 'REOPENED'
+    | 'RATED'
+    | 'CHARGED';
   actorName: string | null;
   /** Ação do próprio autor; o nome só vem para quem pode ver o autor. */
   byAuthor?: boolean;
+  /** Ação da síndica registrada pela gestão em nome dela. */
+  onBehalfOfSyndic?: boolean;
   fromValue: string | null;
   toValue: string | null;
   createdAt: string;
@@ -152,6 +175,20 @@ export async function getComplaint(id: string) {
 
 export async function listMine() {
   return (await api.get('/complaints/mine')).data as Complaint[];
+}
+
+/** Reclamações de todos os moradores da minha unidade. */
+export async function listUnit() {
+  return (await api.get('/complaints/unit')).data as Complaint[];
+}
+
+export async function reopenComplaint(id: string, reason: string) {
+  return (await api.post(`/complaints/${id}/reopen`, { reason })).data as Complaint;
+}
+
+export async function rateComplaint(id: string, score: number, comment: string) {
+  return (await api.put(`/complaints/${id}/rating`, { score, comment: comment || null }))
+    .data as Complaint;
 }
 
 export async function listBoard(params: {
@@ -210,6 +247,12 @@ export async function adminAction(id: string, action: 'start-review' | 'ready' |
 
 export async function adminReject(id: string, reason: string) {
   return (await api.post(`/admin/complaints/${id}/reject`, { reason }))
+    .data as AdminComplaintDetail;
+}
+
+/** Reprovação pela síndica, registrada pela gestão em nome dela. */
+export async function adminDisapprove(id: string, reason: string) {
+  return (await api.post(`/admin/complaints/${id}/disapprove`, { reason }))
     .data as AdminComplaintDetail;
 }
 
@@ -291,4 +334,71 @@ export type CatalogKind = 'types' | 'subtypes' | 'locations';
 /** Troca o item com o vizinho (o backend renumera os irmãos numa transação). */
 export async function moveCatalogItem(kind: CatalogKind, id: string, direction: 'UP' | 'DOWN') {
   await api.post(`/admin/complaint-catalog/${kind}/${id}/move`, { direction });
+}
+
+// ---- gestão → síndica (WhatsApp) ----
+
+export interface SyndicContact {
+  /** USER: síndica no app; SETTING: número configurado; NONE: sem destino. */
+  source: 'USER' | 'SETTING' | 'NONE';
+  available: boolean;
+  maskedPhone: string | null;
+  configuredPhone: string | null;
+}
+
+export async function getSyndicContact() {
+  return (await api.get('/admin/complaints/syndic/contact')).data as SyndicContact;
+}
+
+export async function setSyndicPhone(phone: string) {
+  return (await api.put('/admin/complaints/syndic/contact', { phone })).data as SyndicContact;
+}
+
+/** Confirma o lote e envia o texto por WhatsApp (409 BATCH_STALE se o texto mudou). */
+export async function sendBatchToSyndic(ids: string[], expectedText: string) {
+  return (await api.post('/admin/complaints/syndic/send-batch', { ids, expectedText }))
+    .data as ComplaintBatch;
+}
+
+export async function chargeSyndic(ids: string[]) {
+  return (await api.post('/admin/complaints/syndic/charge', { ids })).data as {
+    count: number;
+    chargedAt: string;
+  };
+}
+
+/** Encaminhada sem resposta da síndica ou com prazo vencido (mesma regra do backend). */
+export function isChargeable(c: Complaint, todayIso: string): boolean {
+  if (c.status !== 'FORWARDED') return false;
+  const noResponse = !c.syndicResponse || !c.syndicResponse.trim();
+  const overdue = !!c.dueDate && c.dueDate < todayIso;
+  return noResponse || overdue;
+}
+
+// ---- síndica no app ----
+
+export async function syndicList(page = 0) {
+  return (await api.get('/syndic/complaints', { params: { page, size: 20 } }))
+    .data as Page<Complaint>;
+}
+
+export async function syndicDetail(id: string) {
+  return (await api.get(`/syndic/complaints/${id}`)).data as Complaint;
+}
+
+export async function syndicSetDueDate(id: string, dueDate: string) {
+  return (await api.put(`/syndic/complaints/${id}/due-date`, { dueDate })).data as Complaint;
+}
+
+export async function syndicDisapprove(id: string, reason: string) {
+  return (await api.post(`/syndic/complaints/${id}/disapprove`, { reason })).data as Complaint;
+}
+
+export async function syndicRespond(id: string, text: string) {
+  return (await api.put(`/syndic/complaints/${id}/response`, { text })).data as Complaint;
+}
+
+export async function syndicResolve(id: string, note: string) {
+  return (await api.post(`/syndic/complaints/${id}/resolve`, { note: note || null }))
+    .data as Complaint;
 }

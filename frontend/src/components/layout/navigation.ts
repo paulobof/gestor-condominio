@@ -158,6 +158,15 @@ export const NAV_ITEMS: NavItem[] = [
     requires: 'COMPLAINT_MANAGE',
   },
   {
+    to: '/sindica/reclamacoes',
+    label: 'Reclamações para a síndica',
+    desc: 'Reclamações encaminhadas: prazo, resposta e solução.',
+    icon: Wrench,
+    brand: 'ink',
+    section: 'main',
+    requires: 'COMPLAINT_RESPOND',
+  },
+  {
     to: '/admin/reclamacoes/catalogo',
     label: 'Catálogo de reclamações',
     desc: 'Tipos, subtipos e locais das reclamações.',

@@ -8,13 +8,14 @@ import {
   getCatalog,
   listBoard,
   listMine,
+  listUnit,
   type Catalog,
   type Complaint,
 } from '../api/complaintsApi';
 import { ComplaintCard } from '../components/ComplaintCard';
 import { useAuth } from '@/features/auth/useAuth';
 
-type Tab = 'board' | 'mine';
+type Tab = 'board' | 'mine' | 'unit';
 const SELECT =
   'flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -29,6 +30,7 @@ export function ComplaintsPage() {
   const [status, setStatus] = useState<'' | 'FORWARDED' | 'RESOLVED'>('');
   const [board, setBoard] = useState<Complaint[]>([]);
   const [mine, setMine] = useState<Complaint[]>([]);
+  const [unit, setUnit] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [boardPage, setBoardPage] = useState({ number: 0, totalPages: 1 });
@@ -64,12 +66,12 @@ export function ComplaintsPage() {
   }, [tab, typeId, locationId, status]);
 
   useEffect(() => {
-    if (tab !== 'mine') return;
+    if (tab === 'board') return;
     let active = true;
     setLoading(true);
     setError(false);
-    listMine()
-      .then((l) => active && setMine(l))
+    (tab === 'mine' ? listMine() : listUnit())
+      .then((l) => active && (tab === 'mine' ? setMine(l) : setUnit(l)))
       .catch(() => active && setError(true))
       .finally(() => active && setLoading(false));
     return () => {
@@ -77,7 +79,7 @@ export function ComplaintsPage() {
     };
   }, [tab]);
 
-  const list = tab === 'board' ? board : mine;
+  const list = tab === 'board' ? board : tab === 'mine' ? mine : unit;
 
   const loadMore = () => {
     setLoadingMore(true);
@@ -116,6 +118,8 @@ export function ComplaintsPage() {
           [
             ['board', 'Mural'],
             ['mine', 'Minhas reclamações'],
+            // Moradores da mesma unidade veem as reclamações uns dos outros.
+            ...(canCreate ? ([['unit', 'Da minha unidade']] as const) : []),
           ] as const
         ).map(([key, label]) => (
           <button
@@ -197,7 +201,9 @@ export function ComplaintsPage() {
         <p className="text-muted-foreground">
           {tab === 'board'
             ? 'Nenhuma reclamação encaminhada.'
-            : 'Você ainda não registrou reclamações.'}
+            : tab === 'mine'
+              ? 'Você ainda não registrou reclamações.'
+              : 'Nenhuma reclamação registrada pela sua unidade.'}
         </p>
       )}
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">

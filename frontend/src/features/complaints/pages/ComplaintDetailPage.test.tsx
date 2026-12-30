@@ -15,12 +15,20 @@ vi.mock('../api/complaintsApi', async (orig) => {
     ...actual,
     getComplaint: vi.fn(),
     cancelComplaint: vi.fn(),
+    reopenComplaint: vi.fn(),
+    rateComplaint: vi.fn(),
     getComplaintPhotoUrl: vi.fn(),
   };
 });
 
 import { ComplaintDetailPage } from './ComplaintDetailPage';
-import { cancelComplaint, getComplaint, type Complaint } from '../api/complaintsApi';
+import {
+  cancelComplaint,
+  getComplaint,
+  rateComplaint,
+  reopenComplaint,
+  type Complaint,
+} from '../api/complaintsApi';
 
 const open: Complaint = {
   id: 'c1',
@@ -43,6 +51,7 @@ const open: Complaint = {
   forwardedAt: null,
   resolvedAt: null,
   editable: true,
+  mine: true,
   photos: [],
 };
 
@@ -108,5 +117,57 @@ describe('ComplaintDetailPage', () => {
     vi.mocked(getComplaint).mockResolvedValue({ ...open, createdAt: '2026-10-18T02:30:00Z' });
     renderAt('c1');
     expect(await screen.findByText('Aberta em 17/10/2026')).toBeInTheDocument();
+  });
+
+  it('autor cancela também depois de aceita (antes de encaminhar), sem poder editar', async () => {
+    vi.mocked(getComplaint).mockResolvedValue({ ...open, status: 'READY', editable: false });
+    renderAt('c1');
+    expect(await screen.findByRole('button', { name: /cancelar reclamação/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /editar/i })).not.toBeInTheDocument();
+  });
+
+  it('vizinho da unidade vê, mas não tem ações', async () => {
+    vi.mocked(getComplaint).mockResolvedValue({
+      ...open,
+      status: 'RESOLVED',
+      editable: false,
+      mine: false,
+    });
+    renderAt('c1');
+    await screen.findByText('Óleo no piso');
+    expect(screen.queryByRole('button', { name: /cancelar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /reabrir/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /nota/i })).not.toBeInTheDocument();
+  });
+
+  it('autor reabre reprovada informando o motivo', async () => {
+    const disapproved = {
+      ...open,
+      status: 'DISAPPROVED' as const,
+      editable: false,
+      disapprovalReason: 'Área privativa',
+    };
+    vi.mocked(getComplaint).mockResolvedValue(disapproved);
+    vi.mocked(reopenComplaint).mockResolvedValue({ ...open, reopenReason: 'Não é privativa' });
+    renderAt('c1');
+    expect(await screen.findByText('Motivo da reprovação: Área privativa')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /reabrir reclamação/i }));
+    const confirm = screen.getByRole('button', { name: /^reabrir$/i });
+    expect(confirm).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/motivo da reabertura/i), 'Não é privativa');
+    await userEvent.click(confirm);
+    await waitFor(() => expect(reopenComplaint).toHaveBeenCalledWith('c1', 'Não é privativa'));
+  });
+
+  it('autor avalia a solução de 1 a 5 com comentário', async () => {
+    vi.mocked(getComplaint).mockResolvedValue({ ...open, status: 'RESOLVED', editable: false });
+    vi.mocked(rateComplaint).mockResolvedValue({ ...open, status: 'RESOLVED', ratingScore: 4 });
+    renderAt('c1');
+    const group = await screen.findByRole('group', { name: /nota/i });
+    expect(group).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '4 de 5' }));
+    await userEvent.type(screen.getByLabelText(/comentário/i), 'Rápido');
+    await userEvent.click(screen.getByRole('button', { name: /salvar avaliação/i }));
+    await waitFor(() => expect(rateComplaint).toHaveBeenCalledWith('c1', 4, 'Rápido'));
   });
 });

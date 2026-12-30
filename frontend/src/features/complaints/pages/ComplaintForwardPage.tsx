@@ -5,16 +5,31 @@ import { ArrowLeft, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { formatInstantBR } from '@/lib/date';
 import {
   adminQueue,
   backendMessage,
   createBatch,
+  getSyndicContact,
   listBatches,
   previewBatch,
+  sendBatchToSyndic,
+  setSyndicPhone,
   type Complaint,
   type ComplaintBatch,
+  type SyndicContact,
 } from '../api/complaintsApi';
+
+const NO_CONTACT =
+  'Não há para onde enviar: cadastre a síndica no app com telefone ou informe o WhatsApp da síndica abaixo.';
+
+function contactLabel(c: SyndicContact): string {
+  if (c.source === 'USER') return `Envio para a síndica no app (${c.maskedPhone ?? '—'}).`;
+  if (c.source === 'SETTING') return `Envio para o WhatsApp da síndica (${c.maskedPhone ?? '—'}).`;
+  return NO_CONTACT;
+}
 
 /** Carrega TODAS as páginas de chamados READY: o lote não pode deixar nenhum de fora. */
 async function loadAllReady(): Promise<Complaint[]> {
@@ -36,6 +51,9 @@ export function ComplaintForwardPage() {
   const [busy, setBusy] = useState(false);
   const [total, setTotal] = useState(0);
   const [batches, setBatches] = useState<ComplaintBatch[]>([]);
+  const [contact, setContact] = useState<SyndicContact | null>(null);
+  const [phone, setPhone] = useState('');
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(() => {
     loadAllReady()
@@ -48,8 +66,15 @@ export function ComplaintForwardPage() {
     listBatches()
       .then(setBatches)
       .catch(() => {});
+    getSyndicContact()
+      .then((c) => {
+        setContact(c);
+        setPhone(c.configuredPhone ?? '');
+      })
+      .catch(() => {});
     setText('');
     setConfirming(false);
+    setSending(false);
   }, []);
 
   useEffect(load, [load]);
@@ -99,6 +124,34 @@ export function ComplaintForwardPage() {
       load();
     }
   };
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      const batch = await sendBatchToSyndic(ids, text);
+      toast.success(`${batch.complaintCount} reclamação(ões) enviada(s) à síndica por WhatsApp.`);
+    } catch (err) {
+      toast.error(backendMessage(err, 'Erro ao enviar para a síndica.'));
+    } finally {
+      setBusy(false);
+      load();
+    }
+  };
+
+  const savePhone = async () => {
+    setBusy(true);
+    try {
+      const c = await setSyndicPhone(phone.trim());
+      setContact(c);
+      toast.success(phone.trim() ? 'WhatsApp da síndica salvo.' : 'WhatsApp da síndica removido.');
+    } catch (err) {
+      toast.error(backendMessage(err, 'Erro ao salvar o número.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canSend = !!contact?.available;
 
   return (
     <Page variant="list">
@@ -157,12 +210,53 @@ export function ComplaintForwardPage() {
               <Button variant="outline" className="min-h-[44px]" onClick={copy}>
                 <Copy aria-hidden="true" /> Copiar
               </Button>
-              {!confirming && (
-                <Button className="min-h-[44px]" onClick={() => setConfirming(true)}>
-                  Confirmar envio
-                </Button>
+              {!confirming && !sending && (
+                <>
+                  <Button
+                    className="min-h-[44px]"
+                    disabled={!canSend}
+                    aria-describedby="send-help"
+                    onClick={() => setSending(true)}
+                  >
+                    Enviar para a síndica
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="min-h-[44px]"
+                    onClick={() => setConfirming(true)}
+                  >
+                    Já enviei por fora: confirmar
+                  </Button>
+                </>
               )}
             </div>
+            <p id="send-help" className="text-sm text-muted-foreground">
+              {contact ? contactLabel(contact) : ''}
+            </p>
+            {sending && (
+              <div
+                role="alertdialog"
+                aria-label="Confirmar envio por WhatsApp"
+                className="space-y-2 rounded-md border p-3"
+              >
+                <p>
+                  Enviar este texto à síndica por WhatsApp? As {ids.length} reclamação(ões) passam a
+                  encaminhadas e aparecem no mural.
+                </p>
+                <div className="flex gap-2">
+                  <Button className="min-h-[44px]" disabled={busy} onClick={send}>
+                    Sim, enviar por WhatsApp
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="min-h-[44px]"
+                    onClick={() => setSending(false)}
+                  >
+                    Voltar
+                  </Button>
+                </div>
+              </div>
+            )}
             {confirming && (
               <div
                 role="alertdialog"
@@ -190,6 +284,33 @@ export function ComplaintForwardPage() {
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Destino na síndica</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm">{contact ? contactLabel(contact) : 'Carregando…'}</p>
+          <p className="text-sm text-muted-foreground">
+            Se a síndica tiver acesso ao app com telefone, as mensagens vão para ela. Sem isso,
+            usamos o número abaixo.
+          </p>
+          <div className="space-y-1">
+            <Label htmlFor="syndic-phone">WhatsApp da síndica</Label>
+            <Input
+              id="syndic-phone"
+              inputMode="tel"
+              maxLength={30}
+              placeholder="11 98888-7777"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </div>
+          <Button variant="outline" className="min-h-[44px]" disabled={busy} onClick={savePhone}>
+            Salvar número
+          </Button>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

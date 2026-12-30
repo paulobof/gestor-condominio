@@ -7,18 +7,21 @@ import { DetailLayout, Page } from '@/components/layout/Page';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDateBR, formatInstantBR } from '@/lib/date';
+import { formatDateBR, formatInstantBR, todayIsoSP } from '@/lib/date';
 import {
   STATUS_LABEL,
   adminAction,
   adminDetail,
+  adminDisapprove,
   adminEdit,
   adminReject,
   adminResolve,
   adminSetSyndicResponse,
   adminSetDueDate,
   backendMessage,
+  chargeSyndic,
   getCatalog,
+  isChargeable,
   type AdminComplaintDetail,
   type Catalog,
   type ComplaintEvent,
@@ -29,6 +32,11 @@ import { ComplaintPhotos } from '../components/ComplaintPhotos';
 import { StatusBadge } from '../components/StatusBadge';
 
 function describeEvent(e: ComplaintEvent): string {
+  const text = describeKind(e);
+  return e.onBehalfOfSyndic ? `${text} (em nome da síndica)` : text;
+}
+
+function describeKind(e: ComplaintEvent): string {
   const who = e.actorName ?? (e.byAuthor ? 'morador (anônimo)' : 'alguém');
   switch (e.kind) {
     case 'CREATED':
@@ -49,6 +57,14 @@ function describeEvent(e: ComplaintEvent): string {
       return `${who} atualizou a resposta da síndica`;
     case 'CANCELLED':
       return `Cancelada por ${who}`;
+    case 'REOPENED':
+      return `Reaberta por ${who} (estava ${
+        STATUS_LABEL[e.fromValue as ComplaintStatus] ?? e.fromValue
+      })`;
+    case 'RATED':
+      return `${who} avaliou a solução com nota ${e.toValue}`;
+    case 'CHARGED':
+      return `${who} cobrou a síndica`;
   }
 }
 
@@ -70,6 +86,8 @@ export function ComplaintAdminDetailPage() {
   const [dueDate, setDueDate] = useState('');
   const [note, setNote] = useState('');
   const [response, setResponse] = useState<string | null>(null);
+  const [disapproving, setDisapproving] = useState(false);
+  const [disapproveReason, setDisapproveReason] = useState('');
 
   useEffect(() => {
     if (!id) return;
@@ -99,6 +117,28 @@ export function ComplaintAdminDetailPage() {
   const c = d.complaint;
   const canEdit = c.status === 'IN_REVIEW' || c.status === 'READY';
   const canReject = c.status === 'OPEN' || c.status === 'IN_REVIEW' || c.status === 'READY';
+  const chargeable = isChargeable(c, todayIsoSP());
+
+  const charge = async () => {
+    setBusy(true);
+    try {
+      await chargeSyndic([id]);
+      toast.success('Cobrança enviada à síndica.');
+      setD(await adminDetail(id));
+    } catch (err) {
+      toast.error(backendMessage(err, 'Não foi possível cobrar a síndica.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDisapprove = async () => {
+    const ok = await run(
+      () => adminDisapprove(id, disapproveReason.trim()),
+      'Reprovação registrada.'
+    );
+    if (ok) setDisapproving(false);
+  };
 
   const startEdit = () => {
     setSelection({ typeId: c.typeId, subtypeId: c.subtypeId, locationId: c.locationId });
@@ -204,7 +244,19 @@ export function ComplaintAdminDetailPage() {
                 <ComplaintPhotos complaintId={c.id} photos={c.photos} />
                 {c.dueDate && <p className="font-medium">Prazo atual: {formatDateBR(c.dueDate)}</p>}
                 {c.rejectionReason && <p className="text-red-800">Motivo: {c.rejectionReason}</p>}
+                {c.disapprovalReason && (
+                  <p className="text-rose-800">Reprovada pela síndica: {c.disapprovalReason}</p>
+                )}
                 {c.resolutionNote && <p>Resolução: {c.resolutionNote}</p>}
+                {c.reopenReason && (
+                  <p className="text-sm">Motivo da última reabertura: {c.reopenReason}</p>
+                )}
+                {c.ratingScore != null && (
+                  <p className="text-sm">
+                    Avaliação do morador: {'★'.repeat(c.ratingScore)} ({c.ratingScore}/5)
+                    {c.ratingComment ? ` — ${c.ratingComment}` : ''}
+                  </p>
+                )}
               </CardContent>
             </Card>
 
@@ -310,7 +362,30 @@ export function ComplaintAdminDetailPage() {
               )}
 
               {c.status === 'FORWARDED' && (
+                <div className="space-y-2 rounded-md border p-3">
+                  <p className="text-sm">
+                    {c.lastChargedAt
+                      ? `Última cobrança em ${formatInstantBR(c.lastChargedAt)}`
+                      : 'A síndica ainda não foi cobrada.'}
+                  </p>
+                  {chargeable && (
+                    <Button
+                      variant="outline"
+                      className="min-h-[44px]"
+                      disabled={busy}
+                      onClick={charge}
+                    >
+                      Cobrar síndica
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {c.status === 'FORWARDED' && (
                 <div className="grid gap-4">
+                  <p className="text-sm text-muted-foreground">
+                    Registre aqui o que a síndica decidiu (fica marcado como em nome dela).
+                  </p>
                   <div className="space-y-2">
                     <Label htmlFor="adm-due">Prazo informado pela síndica</Label>
                     <Input
@@ -346,6 +421,43 @@ export function ComplaintAdminDetailPage() {
                       Marcar como resolvida
                     </Button>
                   </div>
+                  {!disapproving && (
+                    <Button
+                      variant="destructive"
+                      className="min-h-[44px]"
+                      onClick={() => setDisapproving(true)}
+                    >
+                      Reprovar (pela síndica)
+                    </Button>
+                  )}
+                  {disapproving && (
+                    <div className="space-y-2 rounded-md border p-3">
+                      <Label htmlFor="adm-disapprove">Motivo da reprovação</Label>
+                      <Input
+                        id="adm-disapprove"
+                        maxLength={500}
+                        value={disapproveReason}
+                        onChange={(e) => setDisapproveReason(e.target.value)}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          variant="destructive"
+                          className="min-h-[44px]"
+                          disabled={busy || !disapproveReason.trim()}
+                          onClick={confirmDisapprove}
+                        >
+                          Confirmar reprovação
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="min-h-[44px]"
+                          onClick={() => setDisapproving(false)}
+                        >
+                          Voltar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** A área vai no corpo, e não no endereço, para não aparecer em log de acesso. */
+/** Nota de uma área. A área vai no corpo, e não no endereço, para não aparecer em log de acesso. */
 public record NpsRatingRequest(
     @NotNull NpsArea area,
     @NotNull @Min(0) @Max(10) Integer score,

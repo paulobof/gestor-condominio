@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import br.com.condominio.feature.nps.dto.MyNpsView;
 import br.com.condominio.feature.nps.dto.NpsAreaResultView;
 import br.com.condominio.feature.nps.dto.NpsRatingRequest;
 import br.com.condominio.persistence.ConcurrentTransactions;
@@ -91,7 +92,15 @@ class NpsPostgresTest {
   }
 
   private static NpsRatingRequest vote(int score) {
-    return new NpsRatingRequest(NpsArea.SYNDIC, score, "Comentario");
+    return vote(NpsArea.SYNDIC, score);
+  }
+
+  private static NpsRatingRequest vote(NpsArea area, int score) {
+    return new NpsRatingRequest(area, score, "Comentario");
+  }
+
+  private MyNpsView submit(UUID who, NpsRatingRequest... votes) {
+    return service.submitAll(who, List.of(votes));
   }
 
   private int count(String where) {
@@ -113,7 +122,7 @@ class NpsPostgresTest {
 
     Future<?> second =
         new ConcurrentTransactions(txManager, jdbc, pool)
-            .during(() -> service.submit(ana, vote(9)), () -> service.submit(bia, vote(1)));
+            .during(() -> submit(ana, vote(9)), () -> submit(bia, vote(1)));
 
     assertLocked(second);
     assertThat(count("true")).isOne();
@@ -124,12 +133,12 @@ class NpsPostgresTest {
   void doisMoradoresJuntosDepoisDosTresMeses_soUmSubstitui() {
     UUID ana = resident(units.get(0));
     UUID bia = resident(units.get(0));
-    service.submit(ana, vote(5));
+    submit(ana, vote(5));
     when(clock.now()).thenReturn(OPENS);
 
     Future<?> second =
         new ConcurrentTransactions(txManager, jdbc, pool)
-            .during(() -> service.submit(ana, vote(9)), () -> service.submit(bia, vote(1)));
+            .during(() -> submit(ana, vote(9)), () -> submit(bia, vote(1)));
 
     assertLocked(second);
     assertThat(count("superseded_at IS NULL AND score = 9")).isOne();
@@ -148,7 +157,7 @@ class NpsPostgresTest {
           pool.submit(
               () -> {
                 start.await();
-                return service.submit(who, vote(score));
+                return submit(who, vote(score));
               }));
     }
     start.countDown();
@@ -169,16 +178,53 @@ class NpsPostgresTest {
   @Test
   void trava_noLimiteExato() {
     UUID ana = resident(units.get(0));
-    service.submit(ana, vote(5));
+    submit(ana, vote(5));
 
     when(clock.now()).thenReturn(LAST_LOCKED);
-    assertThatThrownBy(() -> service.submit(ana, vote(10))).isInstanceOf(NpsException.class);
+    assertThatThrownBy(() -> submit(ana, vote(10))).isInstanceOf(NpsException.class);
     assertThat(count("score = 10")).isZero();
 
     when(clock.now()).thenReturn(OPENS);
-    service.submit(ana, vote(10));
+    submit(ana, vote(10));
     assertThat(count("superseded_at IS NULL AND score = 10")).isOne();
     assertThat(count("true")).as("a anterior continua no histórico").isEqualTo(2);
+  }
+
+  @Test
+  void loteComUmaAreaTravada_naoGravaNenhuma() {
+    UUID ana = resident(units.get(0));
+    submit(ana, vote(5));
+
+    assertThatThrownBy(() -> submit(ana, vote(NpsArea.CONCIERGE, 9), vote(NpsArea.SYNDIC, 9)))
+        .isInstanceOf(NpsException.class)
+        .extracting("code")
+        .isEqualTo("LOCKED");
+    assertThat(count("area = 'CONCIERGE'")).isZero();
+    assertThat(count("true")).isOne();
+  }
+
+  @Test
+  void lotesSimultaneosEmOrdemContraria_naoTravamUmAoOutro() throws Exception {
+    UUID ana = resident(units.get(0));
+    UUID caio = resident(units.get(1));
+    CountDownLatch start = new CountDownLatch(1);
+    Future<?> a =
+        pool.submit(
+            () -> {
+              start.await();
+              return submit(ana, vote(NpsArea.SYNDIC, 9), vote(NpsArea.CONCIERGE, 9));
+            });
+    Future<?> b =
+        pool.submit(
+            () -> {
+              start.await();
+              return submit(caio, vote(NpsArea.CONCIERGE, 1), vote(NpsArea.SYNDIC, 1));
+            });
+    start.countDown();
+
+    a.get(20, TimeUnit.SECONDS);
+    b.get(20, TimeUnit.SECONDS);
+    assertThat(count("superseded_at IS NULL")).isEqualTo(4);
   }
 
   @Test
@@ -194,7 +240,7 @@ class NpsPostgresTest {
   void respostas_naoTrazemAutorUnidadeNemNotaIndividual() throws Exception {
     int[] scores = {10, 8, 3};
     for (int i = 0; i < 3; i++) {
-      service.submit(resident(units.get(i)), vote(scores[i]));
+      submit(resident(units.get(i)), vote(scores[i]));
     }
 
     assertThat(service.results())
@@ -221,7 +267,7 @@ class NpsPostgresTest {
   @Test
   void contaAnonimizada_deixaDeSerAutora_masAAvaliacaoDaUnidadeFica() {
     UUID ana = resident(units.get(0));
-    service.submit(ana, vote(4));
+    submit(ana, vote(4));
 
     new TransactionTemplate(txManager).executeWithoutResult(s -> repo.forgetAuthor(ana));
 

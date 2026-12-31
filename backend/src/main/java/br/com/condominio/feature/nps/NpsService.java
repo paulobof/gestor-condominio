@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,36 +37,60 @@ public class NpsService {
   private final UserRepository users;
   private final Clock clock;
 
+  /**
+   * Avalia várias áreas de uma vez: grava todas ou nenhuma. Confere tudo antes da primeira
+   * gravação; se alguma área ainda está travada pela unidade, nada é enviado.
+   */
   @Transactional
-  public MyNpsView.AreaStatus submit(UUID actorId, NpsRatingRequest req) {
+  public MyNpsView submitAll(UUID actorId, List<NpsRatingRequest> ratings) {
+    List<NpsRatingRequest> sorted =
+        ratings.stream().sorted(Comparator.comparing(NpsRatingRequest::area)).toList();
+    if (sorted.stream().map(NpsRatingRequest::area).distinct().count() != sorted.size()) {
+      throw new NpsException("DUPLICATE_AREA", "Cada área só pode aparecer uma vez no envio.");
+    }
     UUID unitId =
         unitOf(actorId)
             .orElseThrow(
                 () ->
                     new NpsException(
                         "NO_UNIT", "Só moradores com unidade aprovada podem avaliar."));
-    repo.lockArea(req.area().ordinal());
+    // Sempre na ordem do enum: dois lotes nunca esperam um pelo outro em círculo.
+    sorted.forEach(r -> repo.lockArea(r.area().ordinal()));
     // Depois do lock: a ordem das datas precisa ser a ordem de gravação (ver PublishedNps).
     Instant now = clock.now();
-    repo.findByUnitIdAndAreaAndSupersededAtIsNull(unitId, req.area())
-        .ifPresent(previous -> replace(previous, now));
-    NpsRating saved =
-        repo.saveAndFlush(
-            NpsRating.submit(req.area(), unitId, actorId, req.score(), req.comment(), now));
-    return status(req.area(), saved, actorId, now);
+    Map<NpsArea, NpsRating> current = currentOf(unitId);
+    rejectLocked(sorted, current, now);
+    for (NpsRatingRequest r : sorted) {
+      NpsRating previous = current.get(r.area());
+      if (previous != null) {
+        previous.supersede(now);
+        // Antes do INSERT: o índice único só aceita uma avaliação em vigor.
+        repo.saveAndFlush(previous);
+      }
+      current.put(
+          r.area(),
+          repo.saveAndFlush(
+              NpsRating.submit(r.area(), unitId, actorId, r.score(), r.comment(), now)));
+    }
+    return view(current, actorId, now);
   }
 
-  private void replace(NpsRating previous, Instant now) {
-    if (previous.isLockedAt(now)) {
-      throw new NpsException(
-          "LOCKED",
-          "Sua unidade já avaliou esta área. Será possível alterar a partir de "
-              + previous.availableFrom().format(BR_DATE)
-              + ".");
+  private static void rejectLocked(
+      List<NpsRatingRequest> ratings, Map<NpsArea, NpsRating> current, Instant now) {
+    String locked =
+        ratings.stream()
+            .map(r -> current.get(r.area()))
+            .filter(previous -> previous != null && previous.isLockedAt(now))
+            .map(
+                previous ->
+                    previous.getArea().label()
+                        + " (pode alterar a partir de "
+                        + previous.availableFrom().format(BR_DATE)
+                        + ")")
+            .collect(Collectors.joining(", "));
+    if (!locked.isEmpty()) {
+      throw new NpsException("LOCKED", "Nada foi enviado: sua unidade já avaliou " + locked + ".");
     }
-    previous.supersede(now);
-    // Antes do INSERT: o índice único só aceita uma avaliação em vigor.
-    repo.saveAndFlush(previous);
   }
 
   @Transactional(readOnly = true)
@@ -76,10 +99,16 @@ public class NpsService {
     if (unitId.isEmpty()) {
       return new MyNpsView(false, List.of());
     }
-    Instant now = clock.now();
-    Map<NpsArea, NpsRating> current =
-        repo.findByUnitIdAndSupersededAtIsNull(unitId.get()).stream()
-            .collect(Collectors.toMap(NpsRating::getArea, Function.identity()));
+    return view(currentOf(unitId.get()), actorId, clock.now());
+  }
+
+  private Map<NpsArea, NpsRating> currentOf(UUID unitId) {
+    Map<NpsArea, NpsRating> current = new EnumMap<>(NpsArea.class);
+    repo.findByUnitIdAndSupersededAtIsNull(unitId).forEach(r -> current.put(r.getArea(), r));
+    return current;
+  }
+
+  private static MyNpsView view(Map<NpsArea, NpsRating> current, UUID actorId, Instant now) {
     return new MyNpsView(
         true,
         Arrays.stream(NpsArea.values()).map(a -> status(a, current.get(a), actorId, now)).toList());

@@ -1,6 +1,8 @@
 # Avaliação NPS das áreas
 
 Entregue em 2026-12-31. Backend `feature/nps`, frontend `features/nps`, migration `V58`.
+Revisado no mesmo dia: avaliação de todas as áreas num envio só e formulário em tabela no computador
+(sem migration nova).
 
 ## Decisões
 
@@ -17,7 +19,13 @@ Entregue em 2026-12-31. Backend `feature/nps`, frontend `features/nps`, migratio
 5. **Resultados para todo logado; comentários só para a gestão:** nova permission
    `NPS_COMMENT_VIEW` (id 27), dada ao `MANAGER` (Administrador) e ao novo papel atribuível **Gestor
    de Avaliações** (`NPS_MANAGER`, id 14). Síndico e conselho ficam de fora: são avaliados.
-6. **Unidade vem do banco, não do token:** a unidade pode ter mudado depois do login; conta não
+6. **Tudo num envio só, tudo-ou-nada:** o morador preenche as áreas que quiser (nota opcional por
+   área, ao menos uma) e envia uma vez (`PUT /api/nps/ratings`). O service confere tudo antes de
+   gravar, numa única transação: área repetida (`400 DUPLICATE_AREA`) ou alguma área ainda travada
+   pela unidade (`409 LOCKED`, mensagem com as áreas e datas) e nada é gravado. A via antiga
+   (`POST`, uma área por vez) foi removida; quem chamar com bundle antigo em cache recebe `405
+   METHOD_NOT_ALLOWED` (antes do handler, virava 500).
+7. **Unidade vem do banco, não do token:** a unidade pode ter mudado depois do login; conta não
    `ACTIVE` ou sem unidade não avalia (`403 NO_UNIT`).
 
 ## Como o sigilo é garantido
@@ -31,13 +39,18 @@ Entregue em 2026-12-31. Backend `feature/nps`, frontend `features/nps`, migratio
   área, mês (`yyyy-MM`), grupo e texto. Dentro do mês, ordem alfabética do texto, para não revelar
   quem enviou antes nem casar comentários de uma pessoa em áreas diferentes.
 - **Trava de concorrência:** `pg_advisory_xact_lock(5801, área)` enfileira os envios da mesma área
-  até o fim da transação; a data é lida depois da trava, para que a ordem das datas seja a ordem de
+  até o fim da transação. Num lote, as áreas são travadas sempre na ordem do enum, para dois lotes
+  nunca esperarem um pelo outro em círculo (deadlock); a data é lida depois da trava, para que a ordem das datas seja a ordem de
   gravação (o lote depende dela). Índice único parcial garante uma avaliação em vigor por
   unidade/área.
 - **A pessoa vê a própria avaliação** (nota e comentário) enquanto ela está em vigor; outro morador
   da unidade vê só "a unidade já avaliou" e a data em que poderá mudar.
-- **Sem log, evento, auditoria ou mensagem** ao avaliar (o MDC levaria o `userId` junto). A área vai
-  no corpo do POST, não na URL; `NpsRatingRequest.toString()` não mostra valores. A tabela não tem
+- **Lote não liga áreas no resultado:** cada área continua com seu próprio lote de divulgação; os
+  comentários seguem sem dia e em ordem alfabética, então enviar tudo junto não casa as respostas de
+  uma pessoa entre áreas.
+- **Sem log, evento, auditoria ou mensagem** ao avaliar (o MDC levaria o `userId` junto). As áreas vão
+  no corpo do PUT, não na URL; `NpsBatchRequest.toString()` e `NpsRatingRequest.toString()` não
+  mostram valores. A tabela não tem
   `created_by`/`updated_by`.
 - **LGPD:** `AccountAnonymizer` zera `author_user_id` das avaliações da conta anonimizada (a avaliação
   continua valendo pela unidade). Atividade registrada em `ProcessingActivitiesProvider`. A
@@ -49,16 +62,27 @@ Entregue em 2026-12-31. Backend `feature/nps`, frontend `features/nps`, migratio
 |---|---|
 | `GET /api/nps/results` | logado |
 | `GET /api/nps/mine` | logado (sem unidade: `hasUnit=false`, lista vazia) |
-| `POST /api/nps/ratings` `{area, score, comment}` | logado, conta ativa com unidade |
+| `PUT /api/nps/ratings` `{ratings: [{area, score, comment}]}` (1 a 6, sem repetir área) → `MyNpsView` | logado, conta ativa com unidade |
 | `GET /api/nps/comments` | `NPS_COMMENT_VIEW` |
 
-Erros: `NO_UNIT` → 403, `LOCKED` → 409 (mensagem com a data de liberação), validação → 400.
+Erros: `NO_UNIT` → 403, `LOCKED` → 409 (mensagem com as áreas travadas e as datas de liberação; nada
+é gravado), `DUPLICATE_AREA` e validação → 400.
 
 ## Frontend
 
 Página `/avaliacao` ("Avaliação", menu principal, exige login) com abas `Avaliar` (só quem tem
-unidade; aviso de sigilo e da trava de 3 meses; confirmação antes de enviar), `Resultados` (NPS,
-distribuição e tendência por trimestre) e `Comentários` (só com `NPS_COMMENT_VIEW`; filtros).
+unidade; aviso de sigilo e da trava de 3 meses), `Resultados` (NPS, distribuição e tendência por
+trimestre) e `Comentários` (só com `NPS_COMMENT_VIEW`; filtros).
+
+`Avaliar` é um formulário só (`RatingForm`) com todas as áreas: escala 0–10 (rádios, "Limpar nota")
+e comentário opcional (≤500, liberado depois da nota). Áreas travadas aparecem só para leitura
+(nota própria ou "a unidade já avaliou" + data de liberação) e ficam fora do envio. Barra presa ao pé
+da tela com "N de M áreas preenchidas" e um único "Enviar avaliação", com confirmação antes de
+enviar. Com tudo travado, não há botão.
+
+No computador (≥1280px, mesmo corte das listas) o formulário, os resultados e os comentários usam a
+tabela de gestão (`DataList`): no formulário, colunas Área | Nota (botões em linha) | Comentário |
+Situação. No celular, cards empilhados (touch ≥44px).
 
 ## Limites conhecidos
 

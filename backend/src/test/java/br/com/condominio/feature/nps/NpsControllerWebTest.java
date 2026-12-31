@@ -7,12 +7,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.condominio.feature.nps.dto.MyNpsView;
 import br.com.condominio.feature.nps.dto.NpsAreaResultView;
+import br.com.condominio.feature.nps.dto.NpsBatchRequest;
 import br.com.condominio.feature.nps.dto.NpsCommentView;
 import br.com.condominio.feature.nps.dto.NpsRatingRequest;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
@@ -20,6 +22,7 @@ import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
 import br.com.condominio.support.MockAuth;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -38,7 +41,8 @@ import org.springframework.test.web.servlet.ResultActions;
 class NpsControllerWebTest {
 
   private static final UUID UID = UUID.randomUUID();
-  private static final String VOTE = "{\"area\":\"CONCIERGE\",\"score\":9,\"comment\":\"Bom\"}";
+  private static final String VOTE =
+      "{\"ratings\":[{\"area\":\"CONCIERGE\",\"score\":9,\"comment\":\"Bom\"}]}";
 
   @Autowired private MockMvc mvc;
   @MockBean private NpsService service;
@@ -46,7 +50,7 @@ class NpsControllerWebTest {
 
   private ResultActions submit(String body) throws Exception {
     return mvc.perform(
-        post("/api/nps/ratings")
+        put("/api/nps/ratings")
             .with(MockAuth.user(UID))
             .contentType(MediaType.APPLICATION_JSON)
             .content(body));
@@ -61,7 +65,7 @@ class NpsControllerWebTest {
 
   @Test
   void visitante_naoAvalia() throws Exception {
-    mvc.perform(post("/api/nps/ratings").contentType(MediaType.APPLICATION_JSON).content(VOTE))
+    mvc.perform(put("/api/nps/ratings").contentType(MediaType.APPLICATION_JSON).content(VOTE))
         .andExpect(status().isUnauthorized());
     verifyNoInteractions(service);
   }
@@ -152,30 +156,59 @@ class NpsControllerWebTest {
   }
 
   @Test
-  void avaliar_usaQuemEstaLogado_eIgnoraUnidadeNoCorpo() throws Exception {
-    when(service.submit(any(), any()))
+  void avaliarTudoDeUmaVez_usaQuemEstaLogado_eIgnoraUnidadeNoCorpo() throws Exception {
+    when(service.submitAll(any(), any()))
         .thenReturn(
-            new MyNpsView.AreaStatus(
-                NpsArea.CONCIERGE,
-                false,
-                LocalDate.of(2026, 4, 15),
-                new MyNpsView.OwnRating(9, "Bom")));
+            new MyNpsView(
+                true,
+                List.of(
+                    new MyNpsView.AreaStatus(
+                        NpsArea.CONCIERGE,
+                        false,
+                        LocalDate.of(2026, 4, 15),
+                        new MyNpsView.OwnRating(9, "Bom")))));
     submit(
-            "{\"area\":\"CONCIERGE\",\"score\":9,\"comment\":\"Bom\",\"unitId\":\"%s\"}"
-                .formatted(UUID.randomUUID()))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.availableFrom").value("2026-04-15"));
-    verify(service).submit(UID, new NpsRatingRequest(NpsArea.CONCIERGE, 9, "Bom"));
+            """
+            {"unitId":"%s","ratings":[
+              {"area":"CONCIERGE","score":9,"comment":"Bom","unitId":"%s"},
+              {"area":"SYNDIC","score":0}]}
+            """
+                .formatted(UUID.randomUUID(), UUID.randomUUID()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hasUnit").value(true))
+        .andExpect(jsonPath("$.areas[0].availableFrom").value("2026-04-15"));
+    verify(service)
+        .submitAll(
+            UID,
+            List.of(
+                new NpsRatingRequest(NpsArea.CONCIERGE, 9, "Bom"),
+                new NpsRatingRequest(NpsArea.SYNDIC, 0, null)));
+  }
+
+  @Test
+  void viaAntigaDeUmaAreaPorVez_naoExisteMais() throws Exception {
+    mvc.perform(
+            post("/api/nps/ratings")
+                .with(MockAuth.user(UID))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"area\":\"CONCIERGE\",\"score\":9}"))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    verifyNoInteractions(service);
   }
 
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "{\"area\":\"CONCIERGE\"}",
-        "{\"area\":\"CONCIERGE\",\"score\":11}",
-        "{\"area\":\"CONCIERGE\",\"score\":-1}",
-        "{\"score\":5}",
-        "{\"area\":\"POOL\",\"score\":5}"
+        "{}",
+        "{\"ratings\":[]}",
+        "{\"ratings\":[null]}",
+        "{\"ratings\":[{\"area\":\"CONCIERGE\"}]}",
+        "{\"ratings\":[{\"area\":\"CONCIERGE\",\"score\":11}]}",
+        "{\"ratings\":[{\"area\":\"CONCIERGE\",\"score\":-1}]}",
+        "{\"ratings\":[{\"score\":5}]}",
+        "{\"ratings\":[{\"area\":\"POOL\",\"score\":5}]}",
+        "{\"ratings\":[{\"area\":\"CONCIERGE\",\"score\":5},{\"area\":\"SYNDIC\",\"score\":12}]}"
       })
   void corpoInvalido_e400(String body) throws Exception {
     submit(body).andExpect(status().isBadRequest());
@@ -183,24 +216,39 @@ class NpsControllerWebTest {
   }
 
   @Test
-  void comentarioTemLimiteDe500() throws Exception {
-    submit("{\"area\":\"SYNDIC\",\"score\":5,\"comment\":\"%s\"}".formatted("a".repeat(501)))
+  void maisAreasQueAsExistentes_e400() throws Exception {
+    String one = "{\"area\":\"SYNDIC\",\"score\":5}";
+    submit("{\"ratings\":[%s]}".formatted(String.join(",", Collections.nCopies(7, one))))
         .andExpect(status().isBadRequest());
     verifyNoInteractions(service);
   }
 
   @Test
-  void travaE409_eSemUnidadeE403() throws Exception {
-    when(service.submit(any(), any()))
+  void comentarioTemLimiteDe500() throws Exception {
+    submit(
+            "{\"ratings\":[{\"area\":\"SYNDIC\",\"score\":5,\"comment\":\"%s\"}]}"
+                .formatted("a".repeat(501)))
+        .andExpect(status().isBadRequest());
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void travaE409_semUnidadeE403_eAreaRepetidaE400() throws Exception {
+    when(service.submitAll(any(), any()))
         .thenThrow(new NpsException("LOCKED", "a partir de 15/04/2026"))
-        .thenThrow(new NpsException("NO_UNIT", "sem unidade"));
+        .thenThrow(new NpsException("NO_UNIT", "sem unidade"))
+        .thenThrow(new NpsException("DUPLICATE_AREA", "repetida"));
     submit(VOTE).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LOCKED"));
     submit(VOTE).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NO_UNIT"));
+    submit(VOTE)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("DUPLICATE_AREA"));
   }
 
   @Test
   void pedidoNaoMostraNotaNemComentarioSeForParaOLog() {
-    assertThat(new NpsRatingRequest(NpsArea.SYNDIC, 3, "segredo").toString())
-        .isEqualTo("NpsRatingRequest");
+    NpsRatingRequest one = new NpsRatingRequest(NpsArea.SYNDIC, 3, "segredo");
+    assertThat(one.toString()).isEqualTo("NpsRatingRequest");
+    assertThat(new NpsBatchRequest(List.of(one)).toString()).isEqualTo("NpsBatchRequest");
   }
 }

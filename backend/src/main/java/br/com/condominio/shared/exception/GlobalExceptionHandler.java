@@ -27,6 +27,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -228,6 +229,7 @@ public class GlobalExceptionHandler {
         switch (ex.getCode()) {
           case "NO_UNIT" -> HttpStatus.FORBIDDEN;
           case "LOCKED" -> HttpStatus.CONFLICT;
+          case "DUPLICATE_AREA" -> HttpStatus.BAD_REQUEST;
           default -> HttpStatus.BAD_REQUEST;
         };
     return ResponseEntity.status(status)
@@ -441,6 +443,23 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiError> handleNotFound(Exception ex) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(ApiError.of(404, "Not Found", "NOT_FOUND", "Recurso não encontrado.", requestId()));
+  }
+
+  /**
+   * Método HTTP que a rota não aceita (ex.: bundle antigo em cache chamando uma via que mudou). Sem
+   * este handler, o catch-all {@link #handleGeneric} devolveria 500 e dispararia alerta.
+   */
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<ApiError> handleMethodNotAllowed(
+      HttpRequestMethodNotSupportedException ex) {
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+        .body(
+            ApiError.of(
+                405,
+                "Method Not Allowed",
+                "METHOD_NOT_ALLOWED",
+                "Esta operação mudou. Atualize a página e tente de novo.",
+                requestId()));
   }
 
   @ExceptionHandler(Exception.class)

@@ -116,7 +116,7 @@ describe('MyUnitMembersPage — convite pendente', () => {
     const buttons = screen.getAllByRole('button', { name: /reenviar link/i });
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveAccessibleName('Reenviar link para Caio Reis');
-    expect(buttons[0].className).toContain('min-h-[44px]');
+    expect(buttons[0].className).toContain('h-11');
   });
 
   it('"Reenviar link" chama a API e avisa o final do número', async () => {

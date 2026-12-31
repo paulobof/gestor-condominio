@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Page, PageHeader } from '@/components/layout/Page';
+import { DataList, type Column } from '@/components/list/DataList';
+import { ListCard } from '@/components/list/ListCard';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -17,15 +19,18 @@ import { formatDateBR } from '@/lib/date';
 export function PendingRegistrationsPage() {
   const [items, setItems] = useState<PendingRegistration[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
   const reload = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const data = await listPending();
       setItems(data.content);
     } catch {
+      setFailed(true);
       toast.error('Erro ao carregar pendentes.');
     } finally {
       setLoading(false);
@@ -35,6 +40,10 @@ export function PendingRegistrationsPage() {
   useEffect(() => {
     reload();
   }, []);
+
+  useEffect(() => {
+    if (rejecting) document.getElementById('reject-reason')?.focus();
+  }, [rejecting]);
 
   const handleApprove = async (id: string) => {
     try {
@@ -59,73 +68,99 @@ export function PendingRegistrationsPage() {
     }
   };
 
+  const cancelReject = () => {
+    setRejecting(null);
+    setRejectReason('');
+  };
+
+  const actions = (it: PendingRegistration) => (
+    <>
+      <Button aria-label={`Aprovar ${it.fullName}`} onClick={() => handleApprove(it.userId)}>
+        <Check aria-hidden="true" /> Aprovar
+      </Button>
+      <Button
+        variant="outline"
+        className="text-destructive"
+        aria-label={`Rejeitar ${it.fullName}`}
+        onClick={() => setRejecting(it.userId)}
+      >
+        <X aria-hidden="true" /> Rejeitar
+      </Button>
+    </>
+  );
+  const rejectForm = (it: PendingRegistration) =>
+    rejecting === it.userId && (
+      <div className="max-w-xl space-y-2">
+        <Label htmlFor="reject-reason">Motivo da rejeição</Label>
+        <Input
+          id="reject-reason"
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+          placeholder="Ex.: não é morador da unidade"
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="destructive"
+            onClick={() => handleReject(it.userId)}
+            disabled={!rejectReason.trim()}
+          >
+            Confirmar rejeição
+          </Button>
+          <Button variant="outline" onClick={cancelReject}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
+    );
+  const columns: Column<PendingRegistration>[] = [
+    { header: 'Nome', cell: (it) => <span className="font-medium">{it.fullName}</span> },
+    { header: 'Unidade', className: 'whitespace-nowrap', cell: (it) => it.unitCode },
+    { header: 'E-mail', cell: (it) => it.email },
+    { header: 'Telefone', className: 'whitespace-nowrap tabular-nums', cell: (it) => it.phone },
+    {
+      header: 'Nascimento',
+      wideOnly: true,
+      className: 'whitespace-nowrap tabular-nums',
+      cell: (it) => (it.birthDate ? formatDateBR(it.birthDate) : '—'),
+    },
+    {
+      header: 'Ações',
+      headerHidden: true,
+      cell: (it) => <div className="flex justify-end gap-1">{actions(it)}</div>,
+    },
+  ];
+
   return (
     <Page variant="list">
-      <PageHeader title="Cadastros pendentes" />
-      {loading && <p className="text-muted-foreground">Carregando...</p>}
-      {!loading && items.length === 0 && (
-        <p className="text-muted-foreground">Nenhum cadastro pendente.</p>
+      <PageHeader title="Cadastros pendentes" accent="ink" />
+      {loading && items.length === 0 && <ListSkeleton rows={3} />}
+      {!loading && failed && (
+        <ErrorState onRetry={() => void reload()}>
+          Não foi possível carregar os cadastros pendentes.
+        </ErrorState>
       )}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {items.map((it) => (
-          <Card key={it.userId}>
-            <CardHeader>
-              <CardTitle className="text-lg">
-                {it.fullName} — Unidade {it.unitCode}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="text-sm grid grid-cols-2 gap-2">
-                <div>
-                  <strong>E-mail:</strong> {it.email}
-                </div>
-                <div>
-                  <strong>Telefone:</strong> {it.phone}
-                </div>
-                {it.birthDate && (
-                  <div>
-                    <strong>Nascimento:</strong> {formatDateBR(it.birthDate)}
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2 flex-wrap">
-                <Button onClick={() => handleApprove(it.userId)}>
-                  <Check className="w-4 h-4 mr-2" />
-                  Aprovar
-                </Button>
-                <Button variant="destructive" onClick={() => setRejecting(it.userId)}>
-                  <X className="w-4 h-4 mr-2" />
-                  Rejeitar
-                </Button>
-              </div>
-              {rejecting === it.userId && (
-                <div className="space-y-2">
-                  <Label>Motivo da rejeição</Label>
-                  <Input
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder="Ex.: não é morador da unidade"
-                  />
-                  <div className="flex gap-2">
-                    <Button onClick={() => handleReject(it.userId)} disabled={!rejectReason.trim()}>
-                      Confirmar rejeição
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setRejecting(null);
-                        setRejectReason('');
-                      }}
-                    >
-                      Cancelar
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {!loading && !failed && items.length === 0 && (
+        <EmptyState>Nenhum cadastro pendente.</EmptyState>
+      )}
+      <DataList
+        rows={items}
+        getKey={(it) => it.userId}
+        caption="Cadastros pendentes"
+        columns={columns}
+        below={rejectForm}
+        card={(it) => (
+          <ListCard title={it.fullName} actions={rejectForm(it) || actions(it)}>
+            <p>Unidade {it.unitCode}</p>
+            <p className="break-all text-muted-foreground">{it.email}</p>
+            <p className="tabular-nums text-muted-foreground">{it.phone}</p>
+            {it.birthDate && (
+              <p className="tabular-nums text-muted-foreground">
+                Nascimento: <span>{formatDateBR(it.birthDate)}</span>
+              </p>
+            )}
+          </ListCard>
+        )}
+      />
     </Page>
   );
 }

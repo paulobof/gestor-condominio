@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Page } from '@/components/layout/Page';
+import { Page, PageHeader } from '@/components/layout/Page';
+import { DataList, type Column } from '@/components/list/DataList';
+import { ListCard } from '@/components/list/ListCard';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
+import { Input } from '@/components/ui/input';
 import { useAuth } from '@/features/auth/useAuth';
 import { inviteResentMessage, inviteSentMessage } from '@/lib/invite';
 import { PendingPasswordBadge } from '@/components/PendingPasswordBadge';
@@ -63,7 +68,7 @@ export function AccessManagementPage() {
   const [editing, setEditing] = useState<UserAccessRow | null>(null);
   const [roleIds, setRoleIds] = useState<Set<number>>(new Set());
   const [pending, setPending] = useState<Set<number>>(new Set());
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -74,12 +79,14 @@ export function AccessManagementPage() {
 
   const load = useCallback(async (q: string, p: number, append: boolean) => {
     setLoading(true);
+    setFailed(false);
     try {
       const res = await listUsers(q, p, PAGE_SIZE);
       setRows((prev) => (append ? [...prev, ...res.content] : res.content));
       setPage(res.number);
       setLast(res.last);
     } catch {
+      setFailed(true);
       toast.error('Erro ao carregar usuários.');
     } finally {
       setLoading(false);
@@ -154,136 +161,123 @@ export function AccessManagementPage() {
       toast.success('Usuário excluído.');
     } catch (err) {
       toast.error(errorMessage(err, 'Falha ao excluir usuário.'));
-    } finally {
-      setConfirmDelete(null);
     }
   };
 
   const showList = !selected && !editing && !adding;
 
+  const roleBadges = (u: UserAccessRow) =>
+    u.roles.length > 0 && (
+      <span className="flex flex-wrap gap-1">
+        {u.roles.map((r) => (
+          <span
+            key={r.id}
+            className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground"
+          >
+            {r.label}
+          </span>
+        ))}
+      </span>
+    );
+  const actions = (u: UserAccessRow) => (
+    <>
+      {canAssign && (
+        <Button type="button" variant="outline" onClick={() => void openRoles(u)}>
+          Acessos
+        </Button>
+      )}
+      {canManage && (
+        <Button type="button" variant="outline" onClick={() => setEditing(u)}>
+          Dados
+        </Button>
+      )}
+      {canManage && <ConfirmDeleteButton name={u.displayName} onConfirm={() => onDelete(u.id)} />}
+    </>
+  );
+  const none = <span className="text-muted-foreground">—</span>;
+  const columns: Column<UserAccessRow>[] = [
+    { header: 'Nome', cell: (u) => <span className="font-medium">{u.displayName}</span> },
+    { header: 'Unidade', className: 'whitespace-nowrap', cell: (u) => u.unitLabel || none },
+    {
+      header: 'Telefone',
+      className: 'whitespace-nowrap tabular-nums',
+      cell: (u) => u.phone || none,
+    },
+    { header: 'Perfis', cell: (u) => roleBadges(u) || none },
+    ...(canAssign || canManage
+      ? [
+          {
+            header: 'Ações',
+            headerHidden: true,
+            cell: (u: UserAccessRow) => <div className="flex justify-end gap-1">{actions(u)}</div>,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Page variant="list">
-      <h1 className="flex items-center gap-2 text-2xl font-heading font-semibold">
-        <span
-          aria-hidden="true"
-          className="inline-block h-6 w-1.5 rounded-full"
-          style={{ backgroundColor: 'hsl(var(--brand-ink))' }}
-        />
-        Gestão de usuários
-      </h1>
+      <PageHeader
+        title="Gestão de usuários"
+        accent="ink"
+        actions={
+          showList &&
+          canManage && (
+            <Button type="button" onClick={() => setAdding(true)}>
+              Adicionar usuário
+            </Button>
+          )
+        }
+      />
 
       {showList && (
         <>
-          <div className="mb-4 flex gap-2">
+          <div className="max-w-xl">
             <label htmlFor="user-search" className="sr-only">
               Buscar usuário por nome, e-mail ou ap
             </label>
-            <input
+            <Input
               id="user-search"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar por nome, e-mail ou ap"
-              className="min-h-[44px] flex-1 rounded-lg border border-border bg-background px-3 text-sm"
             />
-            {canManage && (
-              <Button type="button" className="min-h-[44px]" onClick={() => setAdding(true)}>
-                Adicionar usuário
-              </Button>
-            )}
           </div>
 
-          {!loading && rows.length === 0 && (
-            <p className="text-muted-foreground">Nenhum usuário encontrado.</p>
+          {loading && rows.length === 0 && <ListSkeleton />}
+          {!loading && failed && rows.length === 0 && (
+            <ErrorState onRetry={() => void load(query, 0, false)}>
+              Não foi possível carregar os usuários.
+            </ErrorState>
+          )}
+          {!loading && !failed && rows.length === 0 && (
+            <EmptyState>Nenhum usuário encontrado.</EmptyState>
           )}
 
-          <ul className="space-y-2">
-            {rows.map((u) => (
-              <li
-                key={u.id}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-                  <span className="flex flex-wrap items-center gap-x-2">
-                    <span className="font-medium">{u.displayName}</span>
-                    {u.unitLabel && <span className="text-muted-foreground">{u.unitLabel}</span>}
-                    {u.phone && <span className="text-muted-foreground">{u.phone}</span>}
-                  </span>
-                  {u.roles.length > 0 && (
-                    <span className="flex flex-wrap gap-1">
-                      {u.roles.map((r) => (
-                        <span
-                          key={r.id}
-                          className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground"
-                        >
-                          {r.label}
-                        </span>
-                      ))}
-                    </span>
-                  )}
-                </span>
-                <span className="flex shrink-0 flex-wrap gap-1">
-                  {canAssign && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-[44px]"
-                      onClick={() => void openRoles(u)}
-                    >
-                      Acessos
-                    </Button>
-                  )}
-                  {canManage && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-[44px]"
-                      onClick={() => setEditing(u)}
-                    >
-                      Dados
-                    </Button>
-                  )}
-                  {canManage &&
-                    (confirmDelete === u.id ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          className="min-h-[44px]"
-                          onClick={() => void onDelete(u.id)}
-                        >
-                          Confirmar
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-[44px]"
-                          onClick={() => setConfirmDelete(null)}
-                        >
-                          Cancelar
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-[44px]"
-                        aria-label={`Excluir ${u.displayName}`}
-                        onClick={() => setConfirmDelete(u.id)}
-                      >
-                        Excluir
-                      </Button>
-                    ))}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <DataList
+            rows={rows}
+            getKey={(u) => u.id}
+            caption="Usuários"
+            columns={columns}
+            card={(u) => (
+              <ListCard title={u.displayName} actions={(canAssign || canManage) && actions(u)}>
+                {(u.unitLabel || u.phone) && (
+                  <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+                    {u.unitLabel && <span>{u.unitLabel}</span>}
+                    {u.phone && <span className="tabular-nums">{u.phone}</span>}
+                  </p>
+                )}
+                {roleBadges(u)}
+              </ListCard>
+            )}
+          />
 
           {!last && (
             <Button
               type="button"
               variant="outline"
-              className="mt-4 min-h-[44px] w-full"
+              className="w-full sm:w-auto"
               disabled={loading}
               onClick={() => void load(query, page + 1, true)}
             >

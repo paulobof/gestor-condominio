@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Page } from '@/components/layout/Page';
+import { Page, PageHeader } from '@/components/layout/Page';
+import { DataList, type Column } from '@/components/list/DataList';
+import { ListCard } from '@/components/list/ListCard';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,7 +49,7 @@ export function MyUnitMembersPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<UnitMember | null>(null);
   const [adding, setAdding] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [requests, setRequests] = useState<UnitJoinRequest[]>([]);
   const [decidingId, setDecidingId] = useState<string | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
@@ -54,9 +58,11 @@ export function MyUnitMembersPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
       setRows(await listMembers());
     } catch {
+      setFailed(true);
       toast.error('Erro ao carregar os moradores.');
     } finally {
       setLoading(false);
@@ -92,8 +98,6 @@ export function MyUnitMembersPage() {
       toast.success('Morador removido.');
     } catch (err) {
       toast.error(errorMessage(err, 'Falha ao remover morador.'));
-    } finally {
-      setConfirmDelete(null);
     }
   };
 
@@ -130,67 +134,116 @@ export function MyUnitMembersPage() {
 
   const showList = !editing && !adding;
 
+  const unitTag = (code?: string | null) =>
+    multiUnit &&
+    code && (
+      <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+        {code}
+      </span>
+    );
+  const actions = (m: UnitMember) => (
+    <>
+      {m.pendingPassword && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={resendingId === m.id}
+          aria-label={`Reenviar link para ${m.fullName}`}
+          onClick={() => void onResendInvite(m)}
+        >
+          Reenviar link
+        </Button>
+      )}
+      <Button type="button" variant="outline" onClick={() => setEditing(m)}>
+        Dados
+      </Button>
+      <ConfirmDeleteButton name={m.fullName} onConfirm={() => onDelete(m.id)} />
+    </>
+  );
+  const columns: Column<UnitMember>[] = [
+    {
+      header: 'Nome',
+      cell: (m) => (
+        <span className="font-medium">
+          {m.fullName}
+          {unitTag(m.unitCode)}
+          {m.pendingPassword && <PendingPasswordBadge />}
+        </span>
+      ),
+    },
+    { header: 'E-mail', cell: (m) => m.email },
+    { header: 'Telefone', className: 'whitespace-nowrap tabular-nums', cell: (m) => m.phone },
+    ...(canManage
+      ? [
+          {
+            header: 'Ações',
+            headerHidden: true,
+            cell: (m: UnitMember) => <div className="flex justify-end gap-1">{actions(m)}</div>,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Page variant="list">
-      <h1 className="flex items-center gap-2 text-2xl font-heading font-semibold">
-        <span
-          aria-hidden="true"
-          className="inline-block h-6 w-1.5 rounded-full"
-          style={{ backgroundColor: 'hsl(var(--brand-ink))' }}
-        />
-        Moradores da minha unidade
-      </h1>
+      <PageHeader
+        title="Moradores da minha unidade"
+        accent="ink"
+        actions={
+          showList &&
+          canManage && (
+            <Button type="button" onClick={() => setAdding(true)}>
+              Adicionar morador
+            </Button>
+          )
+        }
+      />
 
       {showList && canManage && requests.length > 0 && (
-        <section aria-labelledby="pedidos-titulo" className="mb-6">
+        <section aria-labelledby="pedidos-titulo">
           <h2 id="pedidos-titulo" className="mb-2 text-lg font-heading font-semibold">
             Pedidos de acesso ({requests.length})
           </h2>
           <p className="mb-3 text-sm text-muted-foreground">
             Estas pessoas se cadastraram informando a sua unidade. Só entram se você aprovar.
           </p>
-          <ul className="space-y-2">
+          <ul className="grid gap-3 lg:grid-cols-2">
             {requests.map((r) => (
-              <li
+              <ListCard
                 key={r.id}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-orange/40 bg-muted/40 px-3 py-2"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-                  <span className="font-medium">
+                title={
+                  <>
                     {r.fullName}
-                    {multiUnit && r.unitCode && (
-                      <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-                        {r.unitCode}
-                      </span>
-                    )}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
-                    {r.email && <span>{r.email}</span>}
-                    {r.phone && <span>{r.phone}</span>}
-                  </span>
-                </span>
-                <span className="flex shrink-0 flex-wrap gap-1">
-                  <Button
-                    type="button"
-                    className="min-h-[44px]"
-                    disabled={decidingId === r.id}
-                    aria-label={`Aprovar ${r.fullName}`}
-                    onClick={() => void decide(r, true)}
-                  >
-                    Aprovar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-[44px]"
-                    disabled={decidingId === r.id}
-                    aria-label={`Recusar ${r.fullName}`}
-                    onClick={() => void decide(r, false)}
-                  >
-                    Recusar
-                  </Button>
-                </span>
-              </li>
+                    {unitTag(r.unitCode)}
+                  </>
+                }
+                actions={
+                  <>
+                    <Button
+                      type="button"
+                      disabled={decidingId === r.id}
+                      aria-label={`Aprovar ${r.fullName}`}
+                      onClick={() => void decide(r, true)}
+                    >
+                      Aprovar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={decidingId === r.id}
+                      aria-label={`Recusar ${r.fullName}`}
+                      onClick={() => void decide(r, false)}
+                    >
+                      Recusar
+                    </Button>
+                  </>
+                }
+              >
+                <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+                  {r.email && <span className="break-all">{r.email}</span>}
+                  {r.phone && <span className="tabular-nums">{r.phone}</span>}
+                </p>
+              </ListCard>
             ))}
           </ul>
         </section>
@@ -198,96 +251,38 @@ export function MyUnitMembersPage() {
 
       {showList && (
         <>
-          {canManage && (
-            <div className="mb-4 flex justify-end">
-              <Button type="button" className="min-h-[44px]" onClick={() => setAdding(true)}>
-                Adicionar morador
-              </Button>
-            </div>
+          {loading && rows.length === 0 && <ListSkeleton rows={3} />}
+          {!loading && failed && (
+            <ErrorState onRetry={() => void load()}>
+              Não foi possível carregar os moradores.
+            </ErrorState>
           )}
-
-          {!loading && rows.length === 0 && (
-            <p className="text-muted-foreground">Nenhum morador cadastrado nesta unidade.</p>
+          {!loading && !failed && rows.length === 0 && (
+            <EmptyState>Nenhum morador cadastrado nesta unidade.</EmptyState>
           )}
-
-          <ul className="space-y-2">
-            {rows.map((m) => (
-              <li
-                key={m.id}
-                className="flex flex-wrap items-center gap-2 rounded-lg border border-border px-3 py-2"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-                  <span className="font-medium">
+          <DataList
+            rows={rows}
+            getKey={(m) => m.id}
+            caption="Moradores da unidade"
+            columns={columns}
+            card={(m) => (
+              <ListCard
+                title={
+                  <>
                     {m.fullName}
-                    {multiUnit && m.unitCode && (
-                      <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-                        {m.unitCode}
-                      </span>
-                    )}
+                    {unitTag(m.unitCode)}
                     {m.pendingPassword && <PendingPasswordBadge />}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
-                    <span>{m.email}</span>
-                    <span>{m.phone}</span>
-                  </span>
-                </span>
-                {canManage && (
-                  <span className="flex shrink-0 flex-wrap gap-1">
-                    {m.pendingPassword && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-[44px]"
-                        disabled={resendingId === m.id}
-                        aria-label={`Reenviar link para ${m.fullName}`}
-                        onClick={() => void onResendInvite(m)}
-                      >
-                        Reenviar link
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="min-h-[44px]"
-                      onClick={() => setEditing(m)}
-                    >
-                      Dados
-                    </Button>
-                    {confirmDelete === m.id ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          className="min-h-[44px]"
-                          onClick={() => void onDelete(m.id)}
-                        >
-                          Confirmar
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-[44px]"
-                          onClick={() => setConfirmDelete(null)}
-                        >
-                          Cancelar
-                        </Button>
-                      </>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-[44px]"
-                        aria-label={`Excluir ${m.fullName}`}
-                        onClick={() => setConfirmDelete(m.id)}
-                      >
-                        Excluir
-                      </Button>
-                    )}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
+                  </>
+                }
+                actions={canManage && actions(m)}
+              >
+                <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+                  <span className="break-all">{m.email}</span>
+                  <span className="tabular-nums">{m.phone}</span>
+                </p>
+              </ListCard>
+            )}
+          />
         </>
       )}
 

@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Page, PageHeader } from '@/components/layout/Page';
+import { DetailLayout, Page, PageHeader } from '@/components/layout/Page';
+import { scrollToSection } from '@/components/layout/PageActions';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   listAllFaq,
   createFaq,
@@ -50,13 +54,18 @@ export function FaqAdminPage() {
   const [items, setItems] = useState<Faq[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const reload = () => {
     setLoading(true);
+    setFailed(false);
     return listAllFaq()
       .then((data) => setItems(data))
-      .catch(() => toast.error('Erro ao carregar FAQ.'))
+      .catch(() => {
+        setFailed(true);
+        toast.error('Erro ao carregar FAQ.');
+      })
       .finally(() => setLoading(false));
   };
 
@@ -110,6 +119,7 @@ export function FaqAdminPage() {
       category: item.category,
       published: item.published,
     });
+    scrollToSection('formulario');
   };
 
   const handleDelete = async (id: string) => {
@@ -161,167 +171,175 @@ export function FaqAdminPage() {
         </Link>
       </Button>
 
-      <PageHeader title="Gerenciar FAQ" accent="blue" />
+      <PageHeader
+        title="Gerenciar FAQ"
+        accent="blue"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            className="lg:hidden"
+            onClick={() => scrollToSection('formulario')}
+          >
+            <Plus aria-hidden="true" /> Nova pergunta
+          </Button>
+        }
+      />
 
-      {/* Create / Edit form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>{form.id ? 'Editar FAQ' : 'Nova FAQ'}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            <div className="space-y-2">
-              <Label htmlFor="question">Pergunta</Label>
-              <Input
-                id="question"
-                value={form.question}
-                onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
-                maxLength={200}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="answer">Resposta</Label>
-              <textarea
-                id="answer"
-                value={form.answer}
-                onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
-                rows={4}
-                maxLength={5000}
-                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="category">Categoria</Label>
-              <Input
-                id="category"
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                maxLength={80}
-              />
-            </div>
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2">
-              <input
-                id="published"
-                type="checkbox"
-                className="h-5 w-5"
-                checked={form.published}
-                onChange={(e) => setForm((f) => ({ ...f, published: e.target.checked }))}
-                aria-label="Publicado"
-              />
-              <span className="text-sm font-medium">Publicado</span>
-            </label>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={saving} className="min-h-[44px]">
-                {saving ? 'Salvando…' : 'Salvar'}
-              </Button>
-              {form.id && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => setForm(EMPTY_FORM)}
-                >
-                  Cancelar
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      {/* List */}
-      {loading ? (
-        <p className="text-muted-foreground">Carregando…</p>
-      ) : groups.length === 0 ? (
-        <p className="text-muted-foreground">Nenhuma FAQ cadastrada.</p>
-      ) : (
-        <div className="space-y-6">
-          {groups.map(({ category, items: faqs }) => (
-            <section key={category}>
-              <h2 className="mb-2 text-lg font-heading font-semibold">{category}</h2>
-              <ul className="space-y-2">
-                {faqs.map((item, idx) => {
-                  const isFirst = idx === 0;
-                  const isLast = idx === faqs.length - 1;
-                  return (
-                    <li key={item.id}>
-                      <Card>
-                        <CardContent className="pt-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex-1 min-w-0">
-                              <p className="font-medium text-sm">{item.question}</p>
-                              <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
-                                {item.answer}
-                              </p>
-                              <div className="mt-2">
-                                {item.published ? (
-                                  <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                                    Publicado
-                                  </span>
-                                ) : (
-                                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                    Rascunho
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex shrink-0 flex-wrap gap-1 justify-end">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-h-[44px]"
-                                onClick={() => handleMove(item, 'up')}
-                                disabled={isFirst}
-                                aria-label="↑"
-                              >
-                                ↑
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-h-[44px]"
-                                onClick={() => handleMove(item, 'down')}
-                                disabled={isLast}
-                                aria-label="↓"
-                              >
-                                ↓
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-h-[44px]"
-                                onClick={() => handleEdit(item)}
-                              >
-                                Editar
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="min-h-[44px]"
-                                onClick={() => handleTogglePublish(item)}
-                              >
-                                {item.published ? 'Despublicar' : 'Publicar'}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                className="min-h-[44px]"
-                                onClick={() => handleDelete(item.id)}
-                              >
-                                Excluir
-                              </Button>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
+      <DetailLayout
+        aside={
+          <Card id="formulario" tabIndex={-1} className="scroll-mt-4 outline-none">
+            <CardHeader>
+              <CardTitle>{form.id ? 'Editar FAQ' : 'Nova FAQ'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <div className="space-y-2">
+                  <Label htmlFor="question">Pergunta</Label>
+                  <Input
+                    id="question"
+                    value={form.question}
+                    onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
+                    maxLength={200}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="answer">Resposta</Label>
+                  <Textarea
+                    id="answer"
+                    value={form.answer}
+                    onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
+                    rows={4}
+                    maxLength={5000}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="category">Categoria</Label>
+                  <Input
+                    id="category"
+                    value={form.category}
+                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                    maxLength={80}
+                  />
+                </div>
+                <label className="flex min-h-[44px] cursor-pointer items-center gap-2">
+                  <input
+                    id="published"
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={form.published}
+                    onChange={(e) => setForm((f) => ({ ...f, published: e.target.checked }))}
+                    aria-label="Publicado"
+                  />
+                  <span className="text-sm font-medium">Publicado</span>
+                </label>
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={saving} className="min-h-[44px]">
+                    {saving ? 'Salvando…' : 'Salvar'}
+                  </Button>
+                  {form.id && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-[44px]"
+                      onClick={() => setForm(EMPTY_FORM)}
+                    >
+                      Cancelar
+                    </Button>
+                  )}
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        }
+        main={
+          <>
+            {loading && items.length === 0 ? (
+              <ListSkeleton />
+            ) : failed ? (
+              <ErrorState onRetry={() => void reload()}>
+                Não foi possível carregar as perguntas.
+              </ErrorState>
+            ) : groups.length === 0 ? (
+              <EmptyState>Nenhuma FAQ cadastrada.</EmptyState>
+            ) : (
+              <div className="space-y-6">
+                {groups.map(({ category, items: faqs }) => (
+                  <section key={category}>
+                    <h2 className="mb-2 text-lg font-heading font-semibold">{category}</h2>
+                    <ul className="space-y-2">
+                      {faqs.map((item, idx) => {
+                        const isFirst = idx === 0;
+                        const isLast = idx === faqs.length - 1;
+                        return (
+                          <li key={item.id}>
+                            <Card>
+                              <CardContent className="p-3 sm:p-4">
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                  <div className="min-w-[min(16rem,100%)] flex-1">
+                                    <p className="font-medium text-sm">{item.question}</p>
+                                    <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+                                      {item.answer}
+                                    </p>
+                                    <div className="mt-2">
+                                      {item.published ? (
+                                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900 dark:bg-green-950 dark:text-green-200">
+                                          Publicado
+                                        </span>
+                                      ) : (
+                                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                          Rascunho
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button
+                                      variant="outline"
+                                      size="icon"
+                                      aria-label={`Mover para cima: ${item.question}`}
+                                      disabled={isFirst}
+                                      onClick={() => handleMove(item, 'up')}
+                                    >
+                                      <ArrowUp aria-hidden="true" />
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      size="icon"
+                                      aria-label={`Mover para baixo: ${item.question}`}
+                                      disabled={isLast}
+                                      onClick={() => handleMove(item, 'down')}
+                                    >
+                                      <ArrowDown aria-hidden="true" />
+                                    </Button>
+                                    <Button variant="outline" onClick={() => handleEdit(item)}>
+                                      Editar
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      onClick={() => handleTogglePublish(item)}
+                                    >
+                                      {item.published ? 'Despublicar' : 'Publicar'}
+                                    </Button>
+                                    <ConfirmDeleteButton
+                                      name={item.question}
+                                      onConfirm={() => handleDelete(item.id)}
+                                    />
+                                  </div>
+                                </div>
+                              </CardContent>
+                            </Card>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+          </>
+        }
+      />
     </Page>
   );
 }

@@ -60,7 +60,7 @@ describe('InfoAdminPage', () => {
     await screen.findByText('Portaria');
 
     // Botão "descer" da primeira seção troca posição com a segunda.
-    await user.click(screen.getAllByRole('button', { name: '↓' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /mover para baixo/i })[0]);
 
     await waitFor(() =>
       expect(reorderSections).toHaveBeenCalledWith([

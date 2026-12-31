@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Page } from '@/components/layout/Page';
+import { DetailLayout, Page, PageHeader } from '@/components/layout/Page';
+import { scrollToSection } from '@/components/layout/PageActions';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -29,13 +32,18 @@ export function InfoAdminPage() {
   const [items, setItems] = useState<InfoSection[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const reload = () => {
     setLoading(true);
+    setFailed(false);
     return listSections()
       .then((data) => setItems(data))
-      .catch(() => toast.error('Erro ao carregar informações.'))
+      .catch(() => {
+        setFailed(true);
+        toast.error('Erro ao carregar informações.');
+      })
       .finally(() => setLoading(false));
   };
 
@@ -90,111 +98,127 @@ export function InfoAdminPage() {
 
   return (
     <Page variant="list">
-      <div className="flex items-center gap-2">
-        <Button asChild variant="ghost" size="icon" className="min-h-[44px] min-w-[44px]">
-          <Link to="/informacoes" aria-label="Voltar">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
-        <h1 className="text-2xl font-heading font-semibold">Gerenciar informações</h1>
-      </div>
+      <Button asChild variant="ghost" className="-ml-2 px-2">
+        <Link to="/informacoes">
+          <ArrowLeft aria-hidden="true" /> Voltar
+        </Link>
+      </Button>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{form.id ? 'Editar seção' : 'Nova seção'}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="space-y-4">
-            <div className="space-y-1">
-              <Label htmlFor="title">Título</Label>
-              <Input
-                id="title"
-                value={form.title}
-                maxLength={120}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Conteúdo</Label>
-              <RichTextEditor
-                value={form.body}
-                onChange={(html) => setForm((f) => ({ ...f, body: html }))}
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={saving} className="min-h-[44px]">
-                {saving ? 'Salvando…' : 'Salvar'}
-              </Button>
-              {form.id && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => setForm(EMPTY_FORM)}
-                >
-                  Cancelar
-                </Button>
-              )}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+      <PageHeader
+        title="Gerenciar informações"
+        accent="blue"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            className="lg:hidden"
+            onClick={() => scrollToSection('formulario')}
+          >
+            <Plus aria-hidden="true" /> Nova seção
+          </Button>
+        }
+      />
 
-      {loading ? (
-        <p className="text-muted-foreground">Carregando…</p>
-      ) : (
-        <ul className="space-y-2">
-          {items.map((s, idx) => (
-            <li
-              key={s.id}
-              className="flex items-center justify-between gap-3 rounded-lg border border-border p-3"
-            >
-              <span className="font-medium">{s.title}</span>
-              <div className="flex gap-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="↑"
-                  className="min-h-[44px] min-w-[44px]"
-                  disabled={idx === 0}
-                  onClick={() => swap(idx, idx - 1)}
+      <DetailLayout
+        aside={
+          <Card id="formulario" tabIndex={-1} className="scroll-mt-4 outline-none">
+            <CardHeader>
+              <CardTitle>{form.id ? 'Editar seção' : 'Nova seção'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={submit} className="space-y-4">
+                <div className="space-y-1">
+                  <Label htmlFor="title">Título</Label>
+                  <Input
+                    id="title"
+                    value={form.title}
+                    maxLength={120}
+                    onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Conteúdo</Label>
+                  <RichTextEditor
+                    value={form.body}
+                    onChange={(html) => setForm((f) => ({ ...f, body: html }))}
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={saving} className="min-h-[44px]">
+                    {saving ? 'Salvando…' : 'Salvar'}
+                  </Button>
+                  {form.id && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-[44px]"
+                      onClick={() => setForm(EMPTY_FORM)}
+                    >
+                      Cancelar
+                    </Button>
+                  )}
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        }
+        main={
+          loading && items.length === 0 ? (
+            <ListSkeleton />
+          ) : failed ? (
+            <ErrorState onRetry={() => void reload()}>
+              Não foi possível carregar as informações.
+            </ErrorState>
+          ) : items.length === 0 ? (
+            <EmptyState>Nenhuma seção cadastrada.</EmptyState>
+          ) : (
+            <ul className="space-y-2">
+              {items.map((s, idx) => (
+                <li
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
                 >
-                  ↑
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="↓"
-                  className="min-h-[44px] min-w-[44px]"
-                  disabled={idx === items.length - 1}
-                  onClick={() => swap(idx, idx + 1)}
-                >
-                  ↓
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => setForm({ id: s.id, title: s.title, body: s.body })}
-                >
-                  Editar
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="min-h-[44px]"
-                  onClick={() => remove(s.id)}
-                >
-                  Excluir
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+                  <span className="min-w-[min(12rem,100%)] flex-1 font-medium">{s.title}</span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Mover para cima: ${s.title}`}
+                      disabled={idx === 0}
+                      onClick={() => swap(idx, idx - 1)}
+                    >
+                      <ArrowUp aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Mover para baixo: ${s.title}`}
+                      disabled={idx === items.length - 1}
+                      onClick={() => swap(idx, idx + 1)}
+                    >
+                      <ArrowDown aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setForm({ id: s.id, title: s.title, body: s.body });
+                        scrollToSection('formulario');
+                      }}
+                    >
+                      Editar
+                    </Button>
+                    <ConfirmDeleteButton name={s.title} onConfirm={() => remove(s.id)} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      />
     </Page>
   );
 }

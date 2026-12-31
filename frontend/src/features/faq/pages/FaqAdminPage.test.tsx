@@ -230,12 +230,14 @@ describe('FaqAdminPage', () => {
     });
   });
 
-  it('Excluir chama deleteFaq e recarrega', async () => {
+  it('Excluir pede confirmação, chama deleteFaq e recarrega', async () => {
     listMock.mockResolvedValue([faq({ id: 'f1', question: 'Posso ter pet?' })]);
     renderPage();
 
     await screen.findByText('Posso ter pet?');
     fireEvent.click(screen.getByRole('button', { name: /excluir/i }));
+    expect(deleteMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^confirmar$/i }));
 
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('f1'));
     await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
@@ -271,7 +273,7 @@ describe('FaqAdminPage', () => {
     await screen.findByText('Primeira?');
 
     // ↓ no primeiro item da categoria (f1) deve trocar com f2
-    const downButtons = screen.getAllByRole('button', { name: /↓/ });
+    const downButtons = screen.getAllByRole('button', { name: /mover para baixo/i });
     fireEvent.click(downButtons[0]);
 
     await waitFor(() => {
@@ -290,7 +292,7 @@ describe('FaqAdminPage', () => {
 
     await screen.findByText('Única?');
 
-    const upButtons = screen.getAllByRole('button', { name: /↑/ });
+    const upButtons = screen.getAllByRole('button', { name: /mover para cima/i });
     expect(upButtons[0]).toBeDisabled();
   });
 
@@ -302,7 +304,7 @@ describe('FaqAdminPage', () => {
 
     await screen.findByText('Única?');
 
-    const downButtons = screen.getAllByRole('button', { name: /↓/ });
+    const downButtons = screen.getAllByRole('button', { name: /mover para baixo/i });
     expect(downButtons[0]).toBeDisabled();
   });
 });

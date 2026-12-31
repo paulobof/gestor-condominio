@@ -31,7 +31,8 @@ class ComplaintViewTest {
   }
 
   private static ComplaintView viewFor(Complaint c, boolean mine, boolean includePrivate) {
-    return ComplaintView.of(c, mock(CatalogIndex.class), List.of(), mine, includePrivate);
+    return ComplaintView.of(
+        c, mock(CatalogIndex.class), List.of(), null, mine, includePrivate, includePrivate);
   }
 
   @ParameterizedTest

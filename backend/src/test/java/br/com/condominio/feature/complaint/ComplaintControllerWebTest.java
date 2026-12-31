@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import br.com.condominio.feature.complaint.dto.ComplaintPhotoView;
+import br.com.condominio.feature.complaint.dto.ComplaintProgress;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
@@ -68,7 +69,8 @@ class ComplaintControllerWebTest {
         null,
         true,
         true,
-        List.of());
+        List.of(),
+        new ComplaintProgress(null, null, null, null, null));
   }
 
   private String body() {

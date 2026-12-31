@@ -20,6 +20,8 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -80,6 +82,7 @@ class ComplaintBoardPostgresTest {
   @Autowired private UnitRepository units;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private EntityManager em;
+  @Autowired private ComplaintEventWriter events;
 
   private final UUID stranger = UUID.randomUUID();
   private UUID author;
@@ -169,5 +172,38 @@ class ComplaintBoardPostgresTest {
     repo.saveAndFlush(first);
     assertThatThrownBy(() -> repo.saveAndFlush(second))
         .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+  }
+
+  /** As datas vêm do histórico real, e o número de consultas não cresce com a lista. */
+  @Test
+  void board_stageDates_comeFromHistory_withoutOneQueryPerComplaint() {
+    for (int i = 0; i < 4; i++) {
+      Complaint c = save("Manutenção", ComplaintStatus.OPEN, null);
+      events.flush(c);
+      c.startReview(author);
+      events.flush(c);
+      c.markReady(author);
+      events.flush(c);
+      repo.saveAndFlush(c);
+    }
+    em.flush();
+    em.clear();
+    Statistics stats = em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+    stats.setStatisticsEnabled(true);
+    stats.clear();
+    Page<ComplaintView> page = board(ComplaintStatus.READY);
+    long queries = stats.getPrepareStatementCount();
+    stats.setStatisticsEnabled(false);
+
+    assertThat(page.getContent()).hasSize(4);
+    assertThat(page.getContent())
+        .allSatisfy(
+            v -> {
+              assertThat(v.progress().receivedAt()).isNotNull();
+              assertThat(v.progress().acceptedAt()).isAfterOrEqualTo(v.progress().receivedAt());
+              assertThat(v.progress().forwardedAt()).isNull();
+            });
+    // reclamações, catálogo (tipo, subtipo, local), fotos e etapas; sem count (cabe numa página)
+    assertThat(queries).isLessThanOrEqualTo(6);
   }
 }

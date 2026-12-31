@@ -42,13 +42,13 @@ public class SyndicComplaintService {
             Sort.by(Sort.Order.asc("forwardedAt"), Sort.Order.asc("id")));
     Page<Complaint> result =
         repo.findAll(ComplaintSpecs.statusIn(Set.of(ComplaintStatus.FORWARDED)), pr);
-    List<ComplaintView> content = views.toViews(result.getContent(), null);
+    List<ComplaintView> content = views.toSyndicViews(result.getContent());
     return new PageImpl<>(content, pr, result.getTotalElements());
   }
 
   @Transactional(readOnly = true)
   public ComplaintView detail(UUID id) {
-    return views.toView(loadForwarded(id), null);
+    return views.toSyndicView(loadForwarded(id));
   }
 
   @Transactional
@@ -91,7 +91,7 @@ public class SyndicComplaintService {
     Complaint c = loadForwarded(id);
     action.accept(c);
     events.flush(c);
-    return views.toView(c, null);
+    return views.toSyndicView(c);
   }
 
   private Complaint loadForwarded(UUID id) {

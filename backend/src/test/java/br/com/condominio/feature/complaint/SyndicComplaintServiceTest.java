@@ -41,7 +41,7 @@ class SyndicComplaintServiceTest {
     Clock clock = mock(Clock.class);
     when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
     service = new SyndicComplaintService(repo, events, views, notifier, clock);
-    when(views.toView(any(), any())).thenReturn(mock(ComplaintView.class));
+    when(views.toSyndicView(any())).thenReturn(mock(ComplaintView.class));
     doAnswer(i -> flushed.addAll(((Complaint) i.getArgument(0)).drainChanges()))
         .when(events)
         .flush(any());
@@ -76,7 +76,7 @@ class SyndicComplaintServiceTest {
     when(repo.findAll(any(Specification.class), any(Pageable.class)))
         .thenReturn(new PageImpl<>(List.of()));
     service.forwarded(0, 20);
-    verify(views).toViews(List.of(), null);
+    verify(views).toSyndicViews(List.of());
   }
 
   @Test

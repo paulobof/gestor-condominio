@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Camera } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   DataList,
@@ -8,6 +9,7 @@ import {
 } from '@/components/list/DataList';
 import { formatInstantBR } from '@/lib/date';
 import { useListLocation } from '@/lib/useBackTo';
+import { useColumnFits } from '@/lib/useIsDesktop';
 import { STATUS_LABEL, type AdminComplaintRow, type Complaint } from '../api/complaintsApi';
 import { deadlineOf, progressOf, type DeadlineTone } from '../timeline';
 import { ComplaintCard } from './ComplaintCard';
@@ -33,7 +35,7 @@ const reasonOf = (c: Complaint) =>
 
 const none = <span className="text-muted-foreground">—</span>;
 
-/** Texto longo em até duas linhas; inteiro ao passar o mouse e no detalhe. */
+/** Texto longo em até três linhas; inteiro ao passar o mouse e no detalhe. */
 const clamp = (text: string) => (
   <span className="line-clamp-3" title={text}>
     {text}
@@ -194,6 +196,9 @@ export function ComplaintList<T>({
   const from = useListLocation();
   const navigate = useNavigate();
   const to = (row: T) => `${basePath}/${complaintOf(row).id}`;
+  const fits = useColumnFits();
+  // Sem espaço para a miniatura, a linha ao menos diz que há foto (ela aparece no detalhe).
+  const photoHidden = show.some((s) => typeof s !== 'string' && s[0] === 'photo' && !fits(s[1]));
   const keys = show.map((s) => (typeof s === 'string' ? s : s[0]));
 
   const column = (item: ComplaintColumn): Column<T> => {
@@ -256,14 +261,23 @@ export function ComplaintList<T>({
       cell: (row) => {
         const c = complaintOf(row);
         return (
-          <Link
-            to={to(row)}
-            state={{ from }}
-            className="inline-flex min-h-7 items-center rounded font-medium tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {c.code != null ? `#${c.code}` : 'Abrir'}
-            <span className="sr-only"> {typeOf(c)}</span>
-          </Link>
+          <>
+            <Link
+              to={to(row)}
+              state={{ from }}
+              className="inline-flex min-h-7 items-center rounded font-medium tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {c.code != null ? `#${c.code}` : 'Abrir'}
+              <span className="sr-only"> {typeOf(c)}</span>
+            </Link>
+            {photoHidden && c.photos.length > 0 && (
+              <span className="flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                <Camera aria-hidden="true" className="h-3.5 w-3.5" />
+                {c.photos.length}
+                <span className="sr-only">{c.photos.length === 1 ? ' foto' : ' fotos'}</span>
+              </span>
+            )}
+          </>
         );
       },
     },

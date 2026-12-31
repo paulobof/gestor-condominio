@@ -24,9 +24,9 @@ export const useIsDesktop = () => useMinWidth(1024);
 /** Listas viram tabela. Abaixo disto, com o menu lateral aberto, as colunas ficariam espremidas. */
 export const useIsTableScreen = () => useMinWidth(1280);
 
-/** Quanto cabe na tabela: 1 = só o essencial, 2 = `wide`, 3 = todas as colunas. */
-export function useTableRoom(): 1 | 2 | 3 {
+/** Diz se a coluna cabe na tela: `wide` e `full` só entram quando sobra largura para elas. */
+export function useColumnFits() {
   const wide = useMinWidth(1400);
   const full = useMinWidth(1800);
-  return full ? 3 : wide ? 2 : 1;
+  return (from?: 'wide' | 'full') => !from || (from === 'wide' ? wide : full);
 }

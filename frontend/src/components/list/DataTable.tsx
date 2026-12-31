@@ -2,17 +2,9 @@ import { Fragment, useId, useMemo, useState, type MouseEvent, type ReactNode } f
 import { ArrowDown, ArrowUp, ChevronsUpDown, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { matchesSearch } from '@/lib/searchText';
-import { useTableRoom } from '@/lib/useIsDesktop';
+import { useColumnFits } from '@/lib/useIsDesktop';
 import { cn } from '@/lib/utils';
-import {
-  ListPlaceholder,
-  type Column,
-  type ColumnFrom,
-  type DataListProps,
-  type ListFilter,
-} from './DataList';
-
-const ROOM: Record<ColumnFrom, number> = { wide: 2, full: 3 };
+import { ListPlaceholder, type Column, type DataListProps, type ListFilter } from './DataList';
 
 interface Sort {
   header: string;
@@ -61,9 +53,9 @@ export function DataTable<T>({
   selection,
   toolbar,
 }: DataListProps<T>) {
-  const room = useTableRoom();
+  const fits = useColumnFits();
   // Coluna que não cabe nem é montada: escondida por CSS, ela ainda contaria no `colSpan`.
-  const columns = allColumns.filter((c) => !c.from || ROOM[c.from] <= room);
+  const columns = allColumns.filter((c) => fits(c.from));
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<Sort | null>(null);

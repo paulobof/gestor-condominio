@@ -290,11 +290,13 @@ test.describe('Reclamações', () => {
     await page.goto('/reclamacoes?aba=minhas');
     const row = page.getByRole('table', { name: 'Minhas reclamações' }).getByRole('row').nth(1);
     await expect(row).toContainText('17/10/2026');
-    await expect(row).toContainText('20/10/2026'); // enviada à síndica, no fuso de São Paulo
     await expect(row).toContainText('10/02/2099');
     // Com o menu lateral aberto, a tabela cabe sem rolagem horizontal.
     const overflow = await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    // Tela maior ganha as colunas secundárias.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(row).toContainText('20/10/2026'); // enviada à síndica, no fuso de São Paulo
     // A linha inteira abre o detalhe, e "Voltar" devolve à mesma aba.
     await row.getByText(COMPLAINT.description).click();
     await expect(page).toHaveURL(/\/reclamacoes\/c1$/);

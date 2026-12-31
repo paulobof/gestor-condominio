@@ -61,6 +61,18 @@ afterEach(() => {
 });
 
 describe('ComplaintList no computador', () => {
+  it('sem largura para a miniatura, indica ao lado do número que há foto', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: q.includes('1280'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const photos = [{ id: 'p1', ordering: 0, contentType: 'image/png' }];
+    renderList(['summary', ['photo', 'full']], [{ ...c, photos }]);
+    expect(screen.getByRole('rowheader')).toHaveTextContent('1 foto');
+    expect(screen.queryByRole('columnheader', { name: 'Foto' })).not.toBeInTheDocument();
+  });
+
   it('mostra uma coluna por dado, com o prazo vencido por extenso e link para o detalhe', () => {
     renderList([
       'status',

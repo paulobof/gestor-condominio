@@ -53,10 +53,10 @@ const OWN_COLUMNS: ComplaintColumn[] = [
   'sent',
   ['received', 'full'],
   ['accepted', 'wide'],
-  'forwarded',
+  ['forwarded', 'wide'],
   'due',
   ['closed', 'full'],
-  ['photo', 'wide'],
+  'photo',
 ];
 /** Listas que a API devolve inteiras, sem paginação. */
 const asPage = (content: Complaint[]) => ({ content, number: 0, totalPages: 1 });

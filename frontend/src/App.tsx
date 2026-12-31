@@ -53,7 +53,7 @@ function GroupCard({ group }: { group: NavGroup }) {
   const Icon = group.icon;
   return (
     <Card className="border-l-4" style={{ borderLeftColor: hsl(group.brand) }}>
-      <CardHeader className="flex flex-row items-center gap-3 space-y-0">
+      <CardHeader className="flex flex-row items-center gap-3 space-y-0 p-3 sm:p-4">
         <span
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
           style={{ backgroundColor: hsl(group.brand, 0.12), color: hsl(group.brand) }}
@@ -65,8 +65,11 @@ function GroupCard({ group }: { group: NavGroup }) {
           <p className="text-sm text-muted-foreground">{group.desc}</p>
         </div>
       </CardHeader>
-      <CardContent>
-        <ul aria-label={group.label} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <CardContent className="p-3 pt-0 sm:p-4 sm:pt-0">
+        <ul
+          aria-label={group.label}
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-4"
+        >
           {group.children.map((item) => {
             const ItemIcon = item.icon;
             return (
@@ -107,7 +110,7 @@ export default function App() {
       {sections.map(({ section, title, entries }) => (
         <nav key={section} aria-label={title ?? 'Áreas do portal'} className="space-y-3">
           {title && <h2 className="font-heading text-lg font-semibold">{title}</h2>}
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
             {entries.map((item) => {
               if (isNavGroup(item)) {
                 return (
@@ -130,28 +133,28 @@ export default function App() {
                         } as CSSProperties
                       }
                     >
-                      <CardHeader className="flex flex-row items-center gap-3 space-y-0">
+                      <div className="flex h-full items-center gap-3 p-3 sm:items-start sm:p-4">
                         <span
-                          className="flex h-10 w-10 items-center justify-center rounded-xl"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                           style={{ backgroundColor: hsl(item.brand, 0.12), color: hsl(item.brand) }}
                         >
                           <Icon className="h-5 w-5" aria-hidden="true" />
                         </span>
-                        <CardTitle className="flex flex-1 items-center gap-2 text-base">
-                          <span className="flex-1">{item.homeTitle ?? item.label}</span>
-                          {locked && (
-                            <Lock
-                              className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                              aria-label="Requer login"
-                            />
-                          )}
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-sm text-muted-foreground">
-                          {locked ? 'Entre na sua conta para ver.' : item.desc}
-                        </p>
-                      </CardContent>
+                        <div className="min-w-0 flex-1 sm:space-y-1">
+                          <CardTitle className="flex items-center gap-2 text-base">
+                            <span className="flex-1">{item.homeTitle ?? item.label}</span>
+                            {locked && (
+                              <Lock
+                                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                aria-label="Requer login"
+                              />
+                            )}
+                          </CardTitle>
+                          <p className="text-sm text-muted-foreground">
+                            {locked ? 'Entre na sua conta para ver.' : item.desc}
+                          </p>
+                        </div>
+                      </div>
                     </Card>
                   </CardAction>
                 </li>

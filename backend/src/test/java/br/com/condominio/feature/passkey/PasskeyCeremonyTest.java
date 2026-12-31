@@ -190,7 +190,7 @@ class PasskeyCeremonyTest {
 
     assertThatThrownBy(() -> passkeys.finishRegistration(beto, o.requestId(), credential, "x"))
         .extracting("code")
-        .isEqualTo("REGISTRATION_FAILED");
+        .isEqualTo("REGISTRATION_EXPIRED");
     assertThat(table).isEmpty();
   }
 

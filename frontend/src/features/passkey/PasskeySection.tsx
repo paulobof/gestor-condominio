@@ -78,6 +78,12 @@ export function PasskeySection() {
       const { code, message } = apiError(err);
       if (code === 'INVALID_PASSWORD') {
         form.setError('password', { message: 'Senha atual incorreta.' });
+      } else if (code === 'REGISTRATION_EXPIRED') {
+        // Pode ter sido a senha que mudou: a que está no campo não serve mais.
+        form.setValue('password', '');
+        form.setError('password', {
+          message: message ?? 'O cadastro expirou. Digite sua senha atual e comece de novo.',
+        });
       } else if ((err as { name?: string } | null)?.name === 'InvalidStateError') {
         toast.info('Este aparelho já está cadastrado.');
       } else if (isPasskeyCancelled(err)) {

@@ -91,6 +91,22 @@ describe('PasskeySection', () => {
     expect(await screen.findByText('Senha atual incorreta.')).toBeInTheDocument();
   });
 
+  it('cadastro expirado explica o que fazer e pede a senha de novo', async () => {
+    const message = 'O cadastro da biometria expirou. Digite sua senha atual e comece de novo.';
+    vi.mocked(registerPasskey).mockRejectedValue({
+      response: { data: { code: 'REGISTRATION_EXPIRED', message } },
+    });
+    const user = userEvent.setup();
+    renderSection();
+    await openForm(user);
+    await user.type(screen.getByLabelText('Confirme sua senha'), 'Senha@1234');
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText('Confirme sua senha')).toHaveValue('');
+    expect(screen.getByLabelText('Nome do aparelho')).toHaveValue('Tablet');
+  });
+
   it('remove só depois de confirmar', async () => {
     vi.mocked(removePasskey).mockResolvedValue(undefined);
     const user = userEvent.setup();

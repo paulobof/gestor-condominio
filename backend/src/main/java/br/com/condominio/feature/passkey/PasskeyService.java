@@ -106,21 +106,30 @@ public class PasskeyService {
     try {
       JsonNode publicKey =
           objectMapper.readTree(options.toCredentialsCreateJson()).get("publicKey");
-      return new PasskeyOptionsResponse(challenges.save(options, userId), publicKey);
+      PendingRegistration pending = new PendingRegistration(options, user.getPasswordHash());
+      return new PasskeyOptionsResponse(challenges.save(pending, userId), publicKey);
     } catch (JsonProcessingException e) {
       throw new IllegalStateException("Falha ao serializar opcoes WebAuthn", e);
     }
   }
 
+  /**
+   * Conclui o cadastro, com a mesma trava por usuário da entrada e do encerramento de sessões. Só
+   * vale se a senha confirmada no início ainda for a da conta: reset e troca de senha derrubam o
+   * cadastro que ficou aberto, e conta removida ou desativada não ganha aparelho novo.
+   */
   @Transactional
   public PasskeyView finishRegistration(
       UUID userId, String requestId, JsonNode credential, String deviceName) {
-    requireActive(userId);
+    users.lockSessions(userId);
+    User user = requireActive(userId);
     requireRoom(userId);
     PublicKeyCredentialCreationOptions options =
         challenges
-            .take(requestId, PublicKeyCredentialCreationOptions.class, userId)
-            .orElseThrow(PasskeyService::registrationFailed);
+            .take(requestId, PendingRegistration.class, userId)
+            .filter(p -> p.passwordHash().equals(user.getPasswordHash()))
+            .map(PendingRegistration::options)
+            .orElseThrow(PasskeyService::registrationExpired);
     PublicKeyCredential<AuthenticatorAttestationResponse, ClientRegistrationExtensionOutputs>
         response = parse(credential);
     RegistrationResult result;
@@ -197,8 +206,22 @@ public class PasskeyService {
     }
   }
 
+  /** Prazo vencido, desafio já usado ou senha trocada no meio do caminho: só recomeçando. */
+  private static PasskeyException registrationExpired() {
+    return new PasskeyException(
+        "REGISTRATION_EXPIRED",
+        "O cadastro da biometria expirou. Digite sua senha atual e comece de novo.");
+  }
+
   private static PasskeyException registrationFailed() {
     return new PasskeyException(
         "REGISTRATION_FAILED", "Não foi possível cadastrar a biometria. Tente de novo.");
   }
+
+  /**
+   * @param passwordHash hash da senha confirmada ao abrir o cadastro; tem sal, então muda a cada
+   *     troca, mesmo para uma senha igual
+   */
+  private record PendingRegistration(
+      PublicKeyCredentialCreationOptions options, String passwordHash) {}
 }

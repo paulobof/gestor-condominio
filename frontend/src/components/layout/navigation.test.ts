@@ -28,7 +28,7 @@ describe('visibleSections', () => {
       (p): p is string => !!p
     );
     expect(menu(all)).toEqual([
-      { title: null, entries: [...RESIDENT, 'Reclamações'] },
+      { title: null, entries: [...RESIDENT, 'Reclamações', 'Avaliação'] },
       {
         title: 'Gestão',
         entries: [
@@ -59,13 +59,13 @@ describe('visibleSections', () => {
 
   it('morador com unidade: sem Gestão, e Configuração só com o próprio cadastro', () => {
     expect(menu([], 'unit-1')).toEqual([
-      { title: null, entries: [...RESIDENT, 'Reclamações'] },
+      { title: null, entries: [...RESIDENT, 'Reclamações', 'Avaliação'] },
       { title: 'Configuração', entries: ['Alterar cadastro'] },
     ]);
   });
 
   it('morador sem unidade: não vê Reclamações', () => {
-    expect(menu([])[0].entries).toEqual(RESIDENT);
+    expect(menu([])[0].entries).toEqual([...RESIDENT, 'Avaliação']);
   });
 
   it('síndica: Gestão só com as reclamações encaminhadas', () => {
@@ -93,7 +93,9 @@ describe('visibleSections', () => {
   });
 
   it('visitante: só as áreas do morador (as fechadas entram com cadeado)', () => {
-    expect(menu(null)).toEqual([{ title: null, entries: [...RESIDENT, 'Reclamações'] }]);
+    expect(menu(null)).toEqual([
+      { title: null, entries: [...RESIDENT, 'Reclamações', 'Avaliação'] },
+    ]);
     expect(menu(null, null, false)).toEqual([
       { title: null, entries: ['Início', 'Informações', 'Indicações', 'Classificados'] },
     ]);
@@ -117,6 +119,7 @@ describe('activeNavPath', () => {
     ['/sindica/reclamacoes/c1', '/sindica/reclamacoes'],
     ['/enquetes/p1', '/enquetes'],
     ['/admin/enquetes/nova', '/admin/enquetes'],
+    ['/avaliacao', '/avaliacao'],
     ['/faqs', null],
     ['/privacidade', null],
   ])('%s ativa %s', (pathname, expected) => {

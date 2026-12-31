@@ -26,6 +26,7 @@ import { InfoPage } from '@/features/generalinfo/pages/InfoPage';
 import { InfoAdminPage } from '@/features/generalinfo/pages/InfoAdminPage';
 import { AccessManagementPage } from '@/features/access/pages/AccessManagementPage';
 import { MyUnitMembersPage } from '@/features/units/pages/MyUnitMembersPage';
+import { NpsPage } from '@/features/nps/pages/NpsPage';
 import { ParkingRentalsListPage } from '@/features/parking-rentals/pages/ParkingRentalsListPage';
 import { ComplaintsPage } from '@/features/complaints/pages/ComplaintsPage';
 import { LegacyComplaintsRedirect } from '@/features/complaints/components/LegacyComplaintsRedirect';
@@ -129,6 +130,7 @@ const router = createBrowserRouter([
           { path: '/admin/enquetes/nova', element: <PollFormPage /> },
           { path: '/admin/enquetes/:id', element: <PollAdminDetailPage /> },
           { path: '/admin/enquetes/:id/editar', element: <PollFormPage /> },
+          { path: '/avaliacao', element: <NpsPage /> },
           { path: '/admin/reclamacoes', element: <ComplaintsAdminPage /> },
           { path: '/admin/reclamacoes/encaminhar', element: <ComplaintForwardPage /> },
           {

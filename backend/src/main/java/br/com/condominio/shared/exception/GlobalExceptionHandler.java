@@ -8,6 +8,7 @@ import br.com.condominio.feature.complaint.ComplaintException;
 import br.com.condominio.feature.document.DocumentException;
 import br.com.condominio.feature.faq.FaqException;
 import br.com.condominio.feature.info.InfoException;
+import br.com.condominio.feature.nps.NpsException;
 import br.com.condominio.feature.parkingrental.ParkingRentalException;
 import br.com.condominio.feature.passkey.PasskeyException;
 import br.com.condominio.feature.password.PasswordResetException;
@@ -211,6 +212,24 @@ public class GlobalExceptionHandler {
   public ResponseEntity<ApiError> handleInfo(InfoException ex) {
     HttpStatus status =
         "NOT_FOUND".equals(ex.getCode()) ? HttpStatus.NOT_FOUND : HttpStatus.BAD_REQUEST;
+    return ResponseEntity.status(status)
+        .body(
+            ApiError.of(
+                status.value(),
+                status.getReasonPhrase(),
+                ex.getCode(),
+                ex.getMessage(),
+                requestId()));
+  }
+
+  @ExceptionHandler(NpsException.class)
+  public ResponseEntity<ApiError> handleNps(NpsException ex) {
+    HttpStatus status =
+        switch (ex.getCode()) {
+          case "NO_UNIT" -> HttpStatus.FORBIDDEN;
+          case "LOCKED" -> HttpStatus.CONFLICT;
+          default -> HttpStatus.BAD_REQUEST;
+        };
     return ResponseEntity.status(status)
         .body(
             ApiError.of(

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.auth.RefreshTokenService;
+import br.com.condominio.feature.nps.NpsRatingRepository;
 import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.unit.Unit;
 import br.com.condominio.feature.unit.UnitRepository;
@@ -26,6 +27,7 @@ class AccountAnonymizerTest {
   private UnitRepository unitRepo;
   private RefreshTokenService refreshTokenService;
   private PasskeyCredentialRepository passkeyRepo;
+  private NpsRatingRepository npsRepo;
   private AccountAnonymizer anonymizer;
 
   private final UUID userId = UUID.randomUUID();
@@ -38,8 +40,10 @@ class AccountAnonymizerTest {
     unitRepo = mock(UnitRepository.class);
     refreshTokenService = mock(RefreshTokenService.class);
     passkeyRepo = mock(PasskeyCredentialRepository.class);
+    npsRepo = mock(NpsRatingRepository.class);
     anonymizer =
-        new AccountAnonymizer(userRepo, emailRepo, unitRepo, refreshTokenService, passkeyRepo);
+        new AccountAnonymizer(
+            userRepo, emailRepo, unitRepo, refreshTokenService, passkeyRepo, npsRepo);
   }
 
   @Test
@@ -59,6 +63,7 @@ class AccountAnonymizerTest {
     verify(userRepo).save(user);
     verify(refreshTokenService).revokeAllForUser(userId, "inactivity");
     verify(passkeyRepo).anonymizeAllByUserId(userId);
+    verify(npsRepo).forgetAuthor(userId);
     verifyNoInteractions(unitRepo);
   }
 

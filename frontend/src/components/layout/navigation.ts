@@ -16,6 +16,7 @@ import {
   MapPin,
   Tags,
   Vote,
+  Gauge,
 } from 'lucide-react';
 
 export type Brand = 'red' | 'orange' | 'green' | 'blue' | 'ink';
@@ -162,6 +163,15 @@ const NAV_ENTRIES: NavEntry[] = [
     section: 'main',
     requiresLogin: true,
     requiresUnit: 'COMPLAINT_MANAGE',
+  },
+  {
+    to: '/avaliacao',
+    label: 'Avaliação',
+    desc: 'Dê sua nota às áreas do condomínio e veja os resultados.',
+    icon: Gauge,
+    brand: 'green',
+    section: 'main',
+    requiresLogin: true,
   },
   {
     to: '/admin/registrations',

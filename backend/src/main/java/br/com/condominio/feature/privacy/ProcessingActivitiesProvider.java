@@ -49,6 +49,14 @@ public class ProcessingActivitiesProvider {
               List.of("Dokploy (hosting)", "PostgreSQL (banco)"),
               false),
           new ProcessingActivityView(
+              "Avaliação NPS das áreas",
+              "Legítimo interesse (LGPD Art. 7, IX) — melhoria dos serviços do condomínio",
+              List.of("unidade", "quem avaliou pela unidade", "nota", "comentário (opcional)"),
+              "Enquanto a unidade existir; autor desvinculado na anonimização da conta; só totais"
+                  + " por lote são divulgados",
+              List.of("Dokploy (hosting)", "PostgreSQL (banco)"),
+              false),
+          new ProcessingActivityView(
               "Backups",
               "Legítimo interesse — continuidade do negócio",
               List.of("todos os dados acima"),

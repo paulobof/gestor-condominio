@@ -56,6 +56,7 @@ describe('Sidebar', () => {
       /documentos/i,
       /vagas/i,
       /reclamações/i,
+      /avaliação/i,
     ]) {
       expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
       const buttons = screen.getAllByRole('button', { name: label });

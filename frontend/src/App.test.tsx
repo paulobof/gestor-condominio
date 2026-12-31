@@ -158,6 +158,7 @@ describe('App (visitante)', () => {
       /perguntas frequentes/i,
       /documentos/i,
       /reclamações/i,
+      /avaliação/i,
     ]) {
       expect(screen.queryByRole('link', { name: nome })).not.toBeInTheDocument();
       const card = screen.getByRole('button', { name: nome });

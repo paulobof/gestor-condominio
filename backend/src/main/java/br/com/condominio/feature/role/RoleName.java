@@ -15,5 +15,7 @@ public enum RoleName {
   /** Síndico: gestão condominial, sem acesso total (V49). Admin é MANAGER. */
   SYNDIC,
   /** Gestor de Enquetes: cria e encerra enquetes (V57). */
-  POLL_MANAGER
+  POLL_MANAGER,
+  /** Gestor de Avaliações: lê os comentários do NPS, sem autor nem unidade (V58). */
+  NPS_MANAGER
 }

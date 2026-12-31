@@ -5,14 +5,16 @@ import { cn } from '@/lib/utils';
  * Larguras por tipo de tela. As páginas alinham à ESQUERDA, junto ao menu lateral (lê como app,
  * não como documento solto no meio da tela); a largura máxima vem do conteúdo:
  * - list: grades e listas — aproveita a largura (1→2→3 colunas nos grids).
+ * - table: tabela de gestão — a largura toda da tela, até ~1760px.
  * - detail: conteúdo + coluna lateral de contato/ações ({@link DetailLayout}).
  * - form: formulário — linha curta, fácil de preencher.
  * - reading: texto corrido — até ~70 caracteres por linha.
  */
-export type PageVariant = 'list' | 'detail' | 'form' | 'reading';
+export type PageVariant = 'list' | 'table' | 'detail' | 'form' | 'reading';
 
 const WIDTH: Record<PageVariant, string> = {
   list: 'max-w-7xl',
+  table: 'max-w-[110rem]',
   detail: 'max-w-7xl',
   form: 'max-w-2xl',
   reading: 'max-w-3xl',

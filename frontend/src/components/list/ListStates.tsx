@@ -1,14 +1,19 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Inbox, RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /** Lugar reservado enquanto a lista carrega: a tela não pula quando o conteúdo chega. */
-export function ListSkeleton({ rows = 4 }: { rows?: number }) {
+export function ListSkeleton({ rows = 4, dense }: { rows?: number; dense?: boolean }) {
   return (
-    <div role="status" className="space-y-3">
+    <div role="status" className={dense ? 'space-y-1' : 'space-y-3'}>
       <span className="sr-only">Carregando…</span>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} aria-hidden="true" className="h-20 animate-pulse rounded-lg bg-muted" />
+        <div
+          key={i}
+          aria-hidden="true"
+          className={cn('animate-pulse bg-muted', dense ? 'h-10 rounded' : 'h-20 rounded-lg')}
+        />
       ))}
     </div>
   );

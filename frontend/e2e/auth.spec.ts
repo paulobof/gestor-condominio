@@ -40,6 +40,9 @@ test.describe('Autenticação', () => {
 
   test('o "Entrar" do topo abre o popup, sem sair da página', async ({ page, mock }) => {
     mock.user(null);
+    // Sem isto a lista falha e o aviso de erro cobre o botão "Entrar".
+    mock.get('/recommendations', { content: [], totalElements: 0, totalPages: 0, number: 0 });
+    mock.get('/tags', []);
     await page.goto('/indicacoes');
     await page
       .getByRole('button', { name: /entrar/i })

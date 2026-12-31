@@ -2,6 +2,7 @@ package br.com.condominio.feature.whatsapp;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 public class WhatsAppOutboxService {
+
+  /**
+   * Tempo em que uma linha pertence a quem começou a enviá-la. Cobre o pior envio do cliente (3
+   * tentativas de 5 s mais esperas, ~18 s) e fica abaixo do intervalo do reprocessamento (60 s).
+   */
+  static final Duration SEND_WINDOW = Duration.ofSeconds(45);
 
   private final WhatsAppOutboxRepository repo;
   private final ObjectMapper objectMapper;
@@ -60,7 +67,13 @@ public class WhatsAppOutboxService {
   }
 
   @Transactional(readOnly = true)
-  public List<WhatsAppOutboxEntry> listRetryable(int maxAttempts, int pageSize) {
-    return repo.findRetryable(maxAttempts, PageRequest.of(0, pageSize));
+  public List<WhatsAppOutboxEntry> listRetryable(int maxAttempts, int pageSize, Instant now) {
+    return repo.findRetryable(maxAttempts, now.minus(SEND_WINDOW), PageRequest.of(0, pageSize));
+  }
+
+  /** Reserva a linha antes de reenviar; {@code false} = outro envio está com ela, ou já saiu. */
+  @Transactional
+  public boolean claim(UUID id, Instant now) {
+    return repo.claim(id, now, now.minus(SEND_WINDOW)) == 1;
   }
 }

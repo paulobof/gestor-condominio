@@ -16,6 +16,7 @@ import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -216,6 +217,73 @@ class ComplaintAdminServiceTest {
     Complaint c = persisted(ComplaintStatus.IN_REVIEW);
     service.markReady(c.getId(), admin, true);
     verify(authorNotifier).notify(c, Kind.ACCEPTED);
+  }
+
+  private void history(Complaint c, ComplaintChange... changes) {
+    when(eventRepo.findByComplaintIdOrderByCreatedAtAsc(c.getId()))
+        .thenReturn(Arrays.stream(changes).map(ch -> ComplaintEvent.of(c.getId(), ch)).toList());
+  }
+
+  private ComplaintChange moved(ComplaintStatus from, ComplaintStatus to) {
+    return new ComplaintChange(
+        ComplaintEventKind.STATUS_CHANGED, admin, from.name(), to.name(), false);
+  }
+
+  private ComplaintChange reopened() {
+    return new ComplaintChange(
+        ComplaintEventKind.REOPENED,
+        author,
+        ComplaintStatus.RESOLVED.name(),
+        ComplaintStatus.OPEN.name(),
+        false);
+  }
+
+  @Test
+  void markReady_againAfterBackToReview_doesNotTellAuthorTwice() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    history(
+        c,
+        moved(ComplaintStatus.OPEN, ComplaintStatus.IN_REVIEW),
+        moved(ComplaintStatus.IN_REVIEW, ComplaintStatus.READY),
+        moved(ComplaintStatus.READY, ComplaintStatus.IN_REVIEW));
+    service.markReady(c.getId(), admin, true);
+    assertThat(c.getStatus()).isEqualTo(ComplaintStatus.READY);
+    verify(events).flush(c);
+    verifyNoInteractions(authorNotifier);
+  }
+
+  @Test
+  void markReady_afterReopen_startsNewCycleAndTellsAuthorOnce() {
+    Complaint c = persisted(ComplaintStatus.IN_REVIEW);
+    history(
+        c,
+        moved(ComplaintStatus.IN_REVIEW, ComplaintStatus.READY),
+        moved(ComplaintStatus.FORWARDED, ComplaintStatus.RESOLVED),
+        reopened(),
+        moved(ComplaintStatus.OPEN, ComplaintStatus.IN_REVIEW));
+    service.markReady(c.getId(), admin, true);
+    verify(authorNotifier).notify(c, Kind.ACCEPTED);
+
+    Complaint again = persisted(ComplaintStatus.IN_REVIEW);
+    history(
+        again,
+        moved(ComplaintStatus.IN_REVIEW, ComplaintStatus.READY),
+        reopened(),
+        moved(ComplaintStatus.IN_REVIEW, ComplaintStatus.READY),
+        moved(ComplaintStatus.READY, ComplaintStatus.IN_REVIEW));
+    service.markReady(again.getId(), admin, true);
+    verify(authorNotifier, never()).notify(again, Kind.ACCEPTED);
+  }
+
+  @Test
+  void setDueDate_sameDate_doesNotTellAuthorAgain_butDifferentDateDoes() {
+    when(clock.now()).thenReturn(Instant.parse("2026-12-29T12:00:00Z"));
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 15), true);
+    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 15), true);
+    verify(authorNotifier, times(1)).notify(c, Kind.DUE_DATE_SET, "2027-01-15");
+    service.setDueDate(c.getId(), admin, LocalDate.of(2027, 1, 20), true);
+    verify(authorNotifier).notify(c, Kind.DUE_DATE_SET, "2027-01-20");
   }
 
   @Test

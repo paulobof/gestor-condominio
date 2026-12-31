@@ -57,8 +57,8 @@ public class SyndicComplaintService {
     return act(
         id,
         c -> {
-          c.setDueDate(actor, due, today, false);
-          authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
+          if (c.setDueDate(actor, due, today, false))
+            authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
         });
   }
 

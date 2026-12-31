@@ -95,6 +95,14 @@ class SyndicComplaintServiceTest {
   }
 
   @Test
+  void acceptWithDueDate_sameDate_doesNotNotifyAgain() {
+    Complaint c = persisted(ComplaintStatus.FORWARDED);
+    service.acceptWithDueDate(c.getId(), syndic, LocalDate.of(2027, 1, 10));
+    service.acceptWithDueDate(c.getId(), syndic, LocalDate.of(2027, 1, 10));
+    verify(notifier, times(1)).notify(c, Kind.DUE_DATE_SET, "2027-01-10");
+  }
+
+  @Test
   void disapprove_respond_resolve() {
     Complaint a = persisted(ComplaintStatus.FORWARDED);
     service.disapprove(a.getId(), syndic, "Área privativa");

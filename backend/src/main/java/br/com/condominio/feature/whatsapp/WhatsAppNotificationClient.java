@@ -2,6 +2,8 @@ package br.com.condominio.feature.whatsapp;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -87,9 +89,18 @@ public class WhatsAppNotificationClient {
           template,
           redactPhone(number),
           e.getMessage());
-      throw new WhatsAppSendException(
-          "Falha de transporte enviando WhatsApp: " + e.getMessage(), e);
+      String message = "Falha de transporte enviando WhatsApp: " + e.getMessage();
+      if (neverConnected(e)) throw new WhatsAppSendException(message, e);
+      throw new WhatsAppDeliveryUnknownException(message, e);
     }
+  }
+
+  /** Sem conexão, o pedido não saiu: repetir na hora é seguro. Fora isso, pode ter chegado. */
+  private static boolean neverConnected(Throwable e) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof ConnectException || t instanceof UnknownHostException) return true;
+    }
+    return false;
   }
 
   /** Fallback do circuit-breaker. Loga e propaga — outbox marca FAILED no caller (listener). */
@@ -98,6 +109,7 @@ public class WhatsAppNotificationClient {
       String toPhone, WhatsAppTemplate template, Map<String, Object> data, Throwable e) {
     log.warn(
         "WhatsApp circuit-breaker fallback acionado template={} cause={}", template, e.toString());
+    if (e instanceof WhatsAppDeliveryUnknownException unknown) throw unknown;
     throw new WhatsAppSendException("Circuit breaker aberto ou retry esgotado", e);
   }
 

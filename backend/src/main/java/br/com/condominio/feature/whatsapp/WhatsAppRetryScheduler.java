@@ -14,8 +14,8 @@ import org.springframework.stereotype.Component;
  * Reprocessa periodicamente entradas da outbox que estão PENDING ou FAILED com menos de
  * max_attempts. Roda em uma thread do {@code spring.task.scheduling.pool}.
  *
- * <p>Sem lock distribuído por enquanto: HML/prod rodam com {@code replicas=1}. Se for escalar para
- * múltiplas réplicas, adicionar ShedLock.
+ * <p>Cada linha é reservada ({@link WhatsAppOutboxService#claim}) antes do envio: durante um deploy
+ * dois backends rodam juntos por alguns instantes e não podem mandar a mesma mensagem.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,11 +31,13 @@ public class WhatsAppRetryScheduler {
 
   @Scheduled(fixedDelayString = "${app.whatsapp.retry-interval-ms:60000}", initialDelay = 30_000)
   public void process() {
-    List<WhatsAppOutboxEntry> batch = outboxService.listRetryable(props.getMaxRetries(), 50);
+    List<WhatsAppOutboxEntry> batch =
+        outboxService.listRetryable(props.getMaxRetries(), 50, Instant.now());
     if (batch.isEmpty()) return;
     log.debug("whatsapp.retry batch size={}", batch.size());
     for (WhatsAppOutboxEntry entry : batch) {
       Instant now = Instant.now();
+      if (!outboxService.claim(entry.getId(), now)) continue;
       try {
         Map<String, Object> data = objectMapper.readValue(entry.getPayload(), MAP_TYPE);
         client.send(entry.getToPhone(), entry.getTemplate(), data);

@@ -96,10 +96,28 @@ public class ComplaintAdminService {
     return act(
         id,
         c -> {
+          boolean alreadyTold = acceptedInCurrentCycle(id);
           c.markReady(actor);
-          authorNotifier.notify(c, Kind.ACCEPTED);
+          if (!alreadyTold) authorNotifier.notify(c, Kind.ACCEPTED);
         },
         canSeeAuthor);
+  }
+
+  /**
+   * O autor é avisado do aceite uma vez por ciclo: voltar para análise e aceitar de novo não é
+   * novidade para ele. A reabertura pelo autor começa outro ciclo.
+   */
+  private boolean acceptedInCurrentCycle(UUID id) {
+    boolean accepted = false;
+    for (ComplaintEvent e : eventRepo.findByComplaintIdOrderByCreatedAtAsc(id)) {
+      if (e.getKind() == ComplaintEventKind.REOPENED) {
+        accepted = false;
+      } else if (e.getKind() == ComplaintEventKind.STATUS_CHANGED
+          && ComplaintStatus.READY.name().equals(e.getToValue())) {
+        accepted = true;
+      }
+    }
+    return accepted;
   }
 
   @Transactional
@@ -137,8 +155,8 @@ public class ComplaintAdminService {
     return act(
         id,
         c -> {
-          c.setDueDate(actor, due, today, true);
-          authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
+          if (c.setDueDate(actor, due, today, true))
+            authorNotifier.notify(c, Kind.DUE_DATE_SET, due.toString());
         },
         canSeeAuthor);
   }

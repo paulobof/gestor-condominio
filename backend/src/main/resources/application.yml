@@ -155,6 +155,9 @@ resilience4j:
         exponentialBackoffMultiplier: 2
         retryExceptions:
           - br.com.condominio.feature.whatsapp.WhatsAppSendException
+        # Timeout depois de enviar: o gateway pode ter entregado; repetir na hora duplica.
+        ignoreExceptions:
+          - br.com.condominio.feature.whatsapp.WhatsAppDeliveryUnknownException
   circuitbreaker:
     instances:
       whatsapp:

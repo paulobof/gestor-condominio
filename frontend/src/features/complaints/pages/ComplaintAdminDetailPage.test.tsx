@@ -121,6 +121,15 @@ describe('ComplaintAdminDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Aceitar' })).toBeInTheDocument();
   });
 
+  it('aceita: leva à tela de enviar para a síndica', async () => {
+    vi.mocked(adminDetail).mockResolvedValue(detail('READY'));
+    renderAt();
+    expect(await screen.findByRole('link', { name: 'Enviar para a síndica' })).toHaveAttribute(
+      'href',
+      '/admin/reclamacoes/encaminhar'
+    );
+  });
+
   it('recusar exige motivo', async () => {
     vi.mocked(adminDetail).mockResolvedValue(detail('IN_REVIEW'));
     renderAt();

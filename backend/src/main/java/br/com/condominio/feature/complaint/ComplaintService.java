@@ -9,7 +9,6 @@ import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.shared.time.Clock;
 import br.com.condominio.shared.web.FrontendLinks;
 import java.time.Duration;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -120,13 +119,11 @@ public class ComplaintService {
     return views.toView(c, userId);
   }
 
-  private static final Set<ComplaintStatus> BOARD =
-      EnumSet.of(ComplaintStatus.FORWARDED, ComplaintStatus.RESOLVED);
-
   /**
-   * Mural: só o que já foi encaminhado. Ordenar por status ASC põe FORWARDED antes de RESOLVED
-   * porque a ordem alfabética coincide com a desejada; se um status novo entrar no mural, trocar
-   * por CASE numa query explícita.
+   * Mural: o que a gestão aceitou ({@link Complaint#BOARD_STATUSES}). Ordenar por status ASC dá
+   * FORWARDED, READY, RESOLVED (resolvidas por último) porque a ordem alfabética coincide com a
+   * desejada; se um status novo entrar no mural, trocar por CASE numa query explícita. As aceitas
+   * ainda não têm {@code forwardedAt}: entre elas vale a mais recente.
    */
   @Transactional(readOnly = true)
   public Page<ComplaintView> board(
@@ -141,11 +138,12 @@ public class ComplaintService {
     if (unitId == null && !canManage) {
       throw new ComplaintException("NO_UNIT", "O mural é exclusivo para moradores.");
     }
-    if (status != null && !BOARD.contains(status)) {
+    if (status != null && !Complaint.BOARD_STATUSES.contains(status)) {
       throw new ComplaintException("INVALID_INPUT", "Filtro de status inválido para o mural.");
     }
     Specification<Complaint> spec =
-        Specification.where(ComplaintSpecs.statusIn(status == null ? BOARD : Set.of(status)))
+        Specification.where(
+                ComplaintSpecs.statusIn(status == null ? Complaint.BOARD_STATUSES : Set.of(status)))
             .and(ComplaintSpecs.typeShownOnBoard())
             .and(ComplaintSpecs.typeIs(typeId))
             .and(ComplaintSpecs.locationIs(locationId));
@@ -154,7 +152,10 @@ public class ComplaintService {
             Math.max(page, 0),
             Math.min(Math.max(size, 1), 100),
             Sort.by(
-                Sort.Order.asc("status"), Sort.Order.desc("forwardedAt"), Sort.Order.asc("id")));
+                Sort.Order.asc("status"),
+                Sort.Order.desc("forwardedAt"),
+                Sort.Order.desc("createdAt"),
+                Sort.Order.asc("id")));
     Page<Complaint> result = repo.findAll(spec, pr);
     List<ComplaintView> content = views.toViews(result.getContent(), viewerId);
     return new PageImpl<>(content, pr, result.getTotalElements());

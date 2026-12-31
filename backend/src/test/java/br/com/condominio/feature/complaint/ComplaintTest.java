@@ -243,6 +243,34 @@ class ComplaintTest {
   }
 
   @Test
+  void visibility_acceptedIsOnBoard_andLeavesItWhenStatusChangesBack() {
+    UUID stranger = UUID.randomUUID();
+    UUID otherUnit = UUID.randomUUID();
+    Complaint c = inStatus(ComplaintStatus.READY);
+    assertThat(c.isVisibleTo(stranger, otherUnit, false, true)).isTrue();
+    assertThat(c.isVisibleTo(stranger, otherUnit, false, false)).isFalse(); // ex.: Convivência
+    assertThat(c.isVisibleTo(stranger, null, false, true)).isFalse();
+
+    c.reopenReview(admin);
+    assertThat(c.isVisibleTo(stranger, otherUnit, false, true)).isFalse();
+
+    Complaint rejected = inStatus(ComplaintStatus.READY);
+    rejected.reject(admin, "Duplicada");
+    assertThat(rejected.isVisibleTo(stranger, otherUnit, false, true)).isFalse();
+  }
+
+  @Test
+  void onBoard_isExactlyAcceptedForwardedAndResolved() {
+    for (ComplaintStatus s : ComplaintStatus.values()) {
+      boolean expected =
+          s == ComplaintStatus.READY
+              || s == ComplaintStatus.FORWARDED
+              || s == ComplaintStatus.RESOLVED;
+      assertThat(inStatus(s).isOnBoard()).as(s.name()).isEqualTo(expected);
+    }
+  }
+
+  @Test
   void visibility_typeHiddenFromBoard_onlyAuthorAndManager() {
     UUID stranger = UUID.randomUUID();
     UUID unit = UUID.randomUUID();

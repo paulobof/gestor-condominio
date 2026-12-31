@@ -305,6 +305,11 @@ export function ComplaintAdminDetailPage() {
                   </Button>
                 )}
                 {c.status === 'READY' && (
+                  <Button asChild className="min-h-[44px]">
+                    <Link to="/admin/reclamacoes/encaminhar">Enviar para a síndica</Link>
+                  </Button>
+                )}
+                {c.status === 'READY' && (
                   <Button
                     variant="outline"
                     className="min-h-[44px]"

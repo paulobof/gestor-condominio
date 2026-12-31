@@ -6,13 +6,13 @@
 
 ## 1. Objetivo
 
-Moradores registram problemas do prédio (ex.: Manutenção → Pintura) com tipo, subtipo, local, descrição e até 3 fotos. O **Admin de Reclamações** faz a triagem (analisa, ajusta texto/tipo/local, aceita ou recusa) e encaminha as aceitas à **síndica** em lote. **Tudo passa pela síndica**: não há resolver sem encaminhar. A síndica pode agir no app (role Síndico) **ou** a gestão registra por ela ("em nome da síndica") — o app funciona mesmo que a síndica não o use, e a gestão consegue cobrar por WhatsApp. Moradores veem um **mural** com o que já foi encaminhado e as reclamações da própria unidade.
+Moradores registram problemas do prédio (ex.: Manutenção → Pintura) com tipo, subtipo, local, descrição e até 3 fotos. O **Admin de Reclamações** faz a triagem (analisa, ajusta texto/tipo/local, aceita ou recusa) e encaminha as aceitas à **síndica** em lote. **Tudo passa pela síndica**: não há resolver sem encaminhar. A síndica pode agir no app (role Síndico) **ou** a gestão registra por ela ("em nome da síndica") — o app funciona mesmo que a síndica não o use, e a gestão consegue cobrar por WhatsApp. Moradores veem um **mural** com o que a gestão aceitou (aguardando envio à síndica, encaminhado ou resolvido) e as reclamações da própria unidade.
 
 ### Decisões tomadas com o usuário
 
 | Tema | Decisão |
 |---|---|
-| Visibilidade | Mural (moradores com unidade) com reclamações **Encaminhadas/Resolvidas**, sem autor/unidade; cada morador vê as **próprias** e as **da sua unidade** em qualquer status (só o autor edita, cancela, reabre e avalia) |
+| Visibilidade | Mural (moradores com unidade) com reclamações **Aceitas/Encaminhadas/Resolvidas**, sem autor/unidade; cada morador vê as **próprias** e as **da sua unidade** em qualquer status (só o autor edita, cancela, reabre e avalia) |
 | Tipos fora do mural | O tipo do catálogo tem "Aparece no mural" (`show_on_board`). **Convivência** (barulho, uso indevido) **não** aparece no mural; só autor e gestão veem |
 | Autor oculto | Tratar reclamação **não** dá direito a ver quem reclamou: isso exige `COMPLAINT_AUTHOR_VIEW`. A síndica não vê o autor |
 | Tipo/subtipo/local | Cadastráveis pela gestão (tela de catálogo) + complemento livre do local |
@@ -52,8 +52,8 @@ Em ENCAMINHADA: prazo (aceitar com prazo), resposta e cobranças não mudam o st
 |---|---|---|---|
 | `OPEN` | Aberta | morador cria / reabre | autor edita, anexa fotos e cancela |
 | `IN_REVIEW` | Em análise | Admin `startReview()` | gestão edita texto, tipo e local; autor ainda pode cancelar |
-| `READY` | Aceita | Admin `markReady()` ("Aceitar") | aguardando envio à síndica; elegível a lote; pode voltar para `IN_REVIEW`; autor ainda pode cancelar |
-| `FORWARDED` | Encaminhada | lote `forward(batch)` | aparece no mural (se o tipo vai ao mural); a síndica vê e age; prazo, resposta, cobrança |
+| `READY` | Aceita – aguardando envio à síndica | Admin `markReady()` ("Aceitar") | aparece no mural (se o tipo vai ao mural); a síndica ainda não vê; elegível a lote; pode voltar para `IN_REVIEW` (e sai do mural); autor ainda pode cancelar |
+| `FORWARDED` | Encaminhada | lote `forward(batch)` | continua no mural; a síndica passa a ver e age; prazo, resposta, cobrança |
 | `RESOLVED` | Resolvida | síndica ou gestão por ela `resolve(note?)` | só a partir de `FORWARDED`; autor pode avaliar e reabrir |
 | `DISAPPROVED` | Reprovada | síndica ou gestão por ela `disapprove(reason)` | só a partir de `FORWARDED`; motivo obrigatório (≤500); autor pode reabrir |
 | `REJECTED` | Recusada | Admin `reject(reason)` | recusa na triagem (`OPEN`/`IN_REVIEW`/`READY`); motivo obrigatório; autor pode reabrir |
@@ -113,9 +113,9 @@ Seed do catálogo: Manutenção, Limpeza, Segurança, **Convivência (fora do mu
 | DELETE | `/{id}` | cancela; só autor, `OPEN`/`IN_REVIEW`/`READY` |
 | POST | `/{id}/reopen` | `{reason}`; só autor; `RESOLVED`/`DISAPPROVED`/`REJECTED` → `OPEN` |
 | PUT | `/{id}/rating` | `{score 1-5, comment?}`; só autor; só `RESOLVED` |
-| GET | `/board` | mural: `FORWARDED` + `RESOLVED` de tipos com `show_on_board`, filtros `typeId`, `locationId`, `status` |
+| GET | `/board` | mural: `READY` + `FORWARDED` + `RESOLVED` (`Complaint.BOARD_STATUSES`, a mesma regra do detalhe e da foto) de tipos com `show_on_board`, filtros `typeId`, `locationId`, `status` |
 
-O `ComplaintView` **não contém** autor nem unidade (traz `mine` = o leitor é o autor). A avaliação só vem para o autor e para gestão/síndica. Reclamação de outra unidade fora do mural (inclusive de tipo oculto) → 404 (teste de IDOR).
+O `ComplaintView` **não contém** autor nem unidade (traz `mine` = o leitor é o autor). A avaliação só vem para o autor e para gestão/síndica; no mural, o motivo de reabertura e a última cobrança também não vão a terceiros. Reclamação de outra unidade fora do mural (inclusive de tipo oculto) → 404 (teste de IDOR).
 
 ### Gestão — `/api/admin/complaints` (`COMPLAINT_MANAGE`)
 
@@ -183,6 +183,8 @@ Também: reaberta pelo autor (`✏️ … Reclamação reaberta: '#123'` + link)
 
 Não há mensagem em "encaminhada" nem em "resposta registrada" isolada.
 
+**Sem repetição ao autor**: o aviso de aceita sai uma vez por ciclo (pelo `complaint_event`: voltar para análise e aceitar de novo não avisa; `REOPENED` começa outro ciclo) e o de prazo só quando a data muda. Na outbox, a linha é reservada (`last_attempt_at`) antes do reenvio e as criadas há menos de 45 s ficam com o envio imediato, então dois envios da mesma linha não correm juntos, nem com dois backends no ar. Timeout depois de enviar não é repetido na hora (o gateway pode ter entregado); a outbox tenta de novo no ciclo seguinte, até 5 vezes, e aí ainda pode haver duplicata.
+
 **Síndica** (destino da seção 1; não depende de opt-in — é mensagem de trabalho). Sempre sem autor e sem unidade, só código, tipo/subtipo, local e prazo. Se o destino é a síndica no app, a mensagem termina com o link `/sindica/reclamacoes`; se é o número avulso, pede retorno por WhatsApp.
 
 | Evento | Template |
@@ -207,10 +209,10 @@ Pacote `feature/complaint` (+ `catalog`, `batch`, `notify`, `syndic`) e `feature
 
 ## 8. Frontend — `features/complaints`
 
-- **`/reclamacoes`** — abas Mural, Minhas reclamações e Da minha unidade (esta só com unidade); "Nova reclamação" só para quem tem unidade. Filtro de tipo do mural não lista tipos fora do mural.
+- **`/reclamacoes`** — abas Mural, Minhas reclamações e Da minha unidade (esta só com unidade); "Nova reclamação" só para quem tem unidade. Filtro de tipo do mural não lista tipos fora do mural; filtro de status: Aceita, Encaminhada, Resolvida.
 - **`/reclamacoes/nova`**, **`/reclamacoes/:id/editar`** — selects encadeados, complemento, descrição, até 3 fotos comprimidas no cliente. Se o tipo não vai ao mural: "Esta reclamação não aparece no mural do prédio."
 - **`/reclamacoes/:id`** — detalhe; o autor cancela (até Aceita), reabre com motivo e avalia (1-5); vizinhos só leem.
-- **`/admin/reclamacoes`** — fila (abas incluem Reprovadas); em Encaminhadas, "última cobrança em" e "Cobrar síndica (N)" em lote. Detalhe com edição, ações, registro em nome da síndica (prazo, resposta, resolver, reprovar), "Cobrar síndica", avaliação e histórico (marca "em nome da síndica"); autor só aparece se vier na resposta.
+- **`/admin/reclamacoes`** — fila em abas: **Pendentes** (`OPEN`, `IN_REVIEW`: falta analisar), **Aceitas** (`READY`, com atalho "Enviar para a síndica"), Encaminhadas, Resolvidas, Recusadas e Reprovadas; em Encaminhadas, "última cobrança em" e "Cobrar síndica (N)" em lote. Detalhe com edição, ações, registro em nome da síndica (prazo, resposta, resolver, reprovar), "Cobrar síndica", avaliação e histórico (marca "em nome da síndica"); autor só aparece se vier na resposta.
 - **`/admin/reclamacoes/encaminhar`** — gerar texto, copiar, **Enviar para a síndica** (desabilitado com explicação sem destino) ou "Já enviei por fora: confirmar"; card "Destino na síndica" com o WhatsApp da síndica; histórico.
 - **`/sindica/reclamacoes`** e **`/sindica/reclamacoes/:id`** — tela da síndica (`COMPLAINT_RESPOND`): só encaminhadas; aceitar com prazo, responder, resolver, reprovar.
 - **`/admin/reclamacoes/catalogo`** — tipos (com "Aparece no mural"), subtipos e locais.

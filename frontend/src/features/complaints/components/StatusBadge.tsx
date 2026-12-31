@@ -12,7 +12,9 @@ const TONE: Record<ComplaintStatus, string> = {
 
 export function StatusBadge({ status }: { status: ComplaintStatus }) {
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${TONE[status]}`}>
+    <span
+      className={`inline-flex w-fit rounded-xl px-2 py-0.5 text-xs font-medium ${TONE[status]}`}
+    >
       {STATUS_LABEL[status]}
     </span>
   );

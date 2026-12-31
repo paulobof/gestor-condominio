@@ -127,7 +127,10 @@ export function ComplaintDetailPage() {
               </p>
               <dl className="space-y-1 text-sm">
                 <div>Aberta em {formatInstantBR(c.createdAt)}</div>
-                {c.forwardedAt && <div>Encaminhada em {formatInstantBR(c.forwardedAt)}</div>}
+                {/* Reaberta e aceita de novo guarda a data do envio anterior: não vale mais. */}
+                {c.forwardedAt && !CANCELLABLE.includes(c.status) && (
+                  <div>Encaminhada em {formatInstantBR(c.forwardedAt)}</div>
+                )}
                 {c.dueDate && <div className="font-medium">Prazo: {formatDateBR(c.dueDate)}</div>}
                 {c.resolvedAt && <div>Resolvida em {formatInstantBR(c.resolvedAt)}</div>}
               </dl>

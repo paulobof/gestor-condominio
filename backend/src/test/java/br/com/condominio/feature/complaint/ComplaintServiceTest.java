@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
@@ -260,6 +262,31 @@ class ComplaintServiceTest {
   }
 
   @Test
+  void get_accepted_strangerWithUnit_isVisible() {
+    Complaint c = persisted(ComplaintStatus.READY);
+    service.get(c.getId(), stranger, otherUnit, false);
+    verify(views).toView(c, stranger);
+  }
+
+  @Test
+  void get_acceptedOfHiddenType_strangerWithUnit_isNotFound() {
+    Complaint c = persisted(ComplaintStatus.READY);
+    when(catalog.isShownOnBoard(c.getTypeId())).thenReturn(false);
+    assertThatThrownBy(() -> service.get(c.getId(), stranger, otherUnit, false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void get_accepted_strangerWithoutUnit_isNoUnit() {
+    Complaint c = persisted(ComplaintStatus.READY);
+    assertThatThrownBy(() -> service.get(c.getId(), stranger, null, false))
+        .extracting("code")
+        .isEqualTo("NO_UNIT");
+    verifyNoInteractions(views);
+  }
+
+  @Test
   void get_strangerWithoutUnitOnBoard_isNoUnit() {
     Complaint c = persisted(ComplaintStatus.RESOLVED);
     assertThatThrownBy(() -> service.get(c.getId(), stranger, null, false))
@@ -379,12 +406,24 @@ class ComplaintServiceTest {
     verify(repo).findAll(any(Specification.class), any(Pageable.class));
   }
 
-  @Test
-  void board_statusOutsideBoard_isInvalidInput() {
-    assertThatThrownBy(
-            () -> service.board(author, unit, false, null, null, ComplaintStatus.OPEN, 0, 20))
+  @ParameterizedTest
+  @EnumSource(
+      value = ComplaintStatus.class,
+      names = {"OPEN", "IN_REVIEW", "REJECTED", "DISAPPROVED"})
+  void board_statusOutsideBoard_isInvalidInput(ComplaintStatus status) {
+    assertThatThrownBy(() -> service.board(author, unit, false, null, null, status, 0, 20))
         .extracting("code")
         .isEqualTo("INVALID_INPUT");
+    verify(repo, never()).findAll(any(Specification.class), any(Pageable.class));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void board_acceptedFilter_isAllowed() {
+    when(repo.findAll(any(Specification.class), any(Pageable.class)))
+        .thenReturn(new PageImpl<>(List.of()));
+    service.board(author, unit, false, null, null, ComplaintStatus.READY, 0, 20);
+    verify(repo).findAll(any(Specification.class), any(Pageable.class));
   }
 
   @Test
@@ -403,6 +442,7 @@ class ComplaintServiceTest {
     assertThat(p.getSort().getOrderFor("status").getDirection()).isEqualTo(Sort.Direction.ASC);
     assertThat(p.getSort().getOrderFor("forwardedAt").getDirection())
         .isEqualTo(Sort.Direction.DESC);
+    assertThat(p.getSort().getOrderFor("createdAt").getDirection()).isEqualTo(Sort.Direction.DESC);
     assertThat(p.getSort().getOrderFor("id").getDirection()).isEqualTo(Sort.Direction.ASC);
   }
 }

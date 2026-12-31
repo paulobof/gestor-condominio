@@ -23,6 +23,11 @@ import org.hibernate.annotations.SQLRestriction;
 @SQLRestriction("deleted_at IS NULL")
 public class Complaint {
 
+  /** Situações visíveis no mural. Única fonte da regra: listagem, detalhe por link e foto. */
+  static final Set<ComplaintStatus> BOARD_STATUSES =
+      Collections.unmodifiableSet(
+          EnumSet.of(ComplaintStatus.READY, ComplaintStatus.FORWARDED, ComplaintStatus.RESOLVED));
+
   private static final int DESCRIPTION_MIN = 10;
   private static final int DESCRIPTION_MAX = 2000;
   private static final int DETAIL_MAX = 200;
@@ -185,20 +190,26 @@ public class Complaint {
     this.forwardedAt = now;
   }
 
-  public void setDueDate(UUID actor, LocalDate due, LocalDate today) {
-    setDueDate(actor, due, today, false);
+  public boolean setDueDate(UUID actor, LocalDate due, LocalDate today) {
+    return setDueDate(actor, due, today, false);
   }
 
-  /** Síndica aceita com prazo (ou a gestão registra por ela: {@code onBehalf}). */
-  public void setDueDate(UUID actor, LocalDate due, LocalDate today, boolean onBehalf) {
+  /**
+   * Síndica aceita com prazo (ou a gestão registra por ela: {@code onBehalf}).
+   *
+   * @return se a data mudou; salvar a mesma data de novo fica no histórico, mas não é novidade
+   */
+  public boolean setDueDate(UUID actor, LocalDate due, LocalDate today, boolean onBehalf) {
     requireStatus(ComplaintStatus.FORWARDED);
     if (due == null) throw invalidInput("Informe o prazo.");
     if (due.isBefore(today)) {
       throw new ComplaintException("DUE_DATE_PAST", "O prazo não pode estar no passado.");
     }
+    boolean changed = !due.equals(dueDate);
     String from = dueDate == null ? null : dueDate.toString();
     dueDate = due;
     record(ComplaintEventKind.DUE_DATE_SET, actor, from, due.toString(), onBehalf);
+    return changed;
   }
 
   /** Uma resposta por chamado; o admin edita à vontade. Em branco limpa. */
@@ -303,9 +314,9 @@ public class Complaint {
     return authorUserId.equals(userId);
   }
 
-  /** No mural: já encaminhado à síndica (ou resolvido depois disso). */
+  /** No mural: aceita pela gestão (aguardando envio), encaminhada à síndica ou resolvida. */
   public boolean isOnBoard() {
-    return status == ComplaintStatus.FORWARDED || status == ComplaintStatus.RESOLVED;
+    return BOARD_STATUSES.contains(status);
   }
 
   /**

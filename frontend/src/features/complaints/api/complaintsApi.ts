@@ -12,12 +12,16 @@ export type ComplaintStatus =
 export const STATUS_LABEL: Record<ComplaintStatus, string> = {
   OPEN: 'Aberta',
   IN_REVIEW: 'Em análise',
-  READY: 'Aceita',
+  READY: 'Aceita – aguardando envio à síndica',
   FORWARDED: 'Encaminhada',
   RESOLVED: 'Resolvida',
   REJECTED: 'Recusada',
   DISAPPROVED: 'Reprovada',
 };
+
+/** Situações que aparecem no mural (mesma regra do backend), na ordem do fluxo. */
+export const BOARD_STATUSES = ['READY', 'FORWARDED', 'RESOLVED'] as const;
+export type BoardStatus = (typeof BOARD_STATUSES)[number];
 
 /** O autor cancela até antes de encaminhar à síndica. */
 export const CANCELLABLE: ComplaintStatus[] = ['OPEN', 'IN_REVIEW', 'READY'];
@@ -194,7 +198,7 @@ export async function rateComplaint(id: string, score: number, comment: string) 
 export async function listBoard(params: {
   typeId?: string;
   locationId?: string;
-  status?: 'FORWARDED' | 'RESOLVED';
+  status?: BoardStatus;
   page?: number;
 }) {
   const r = await api.get('/complaints/board', {

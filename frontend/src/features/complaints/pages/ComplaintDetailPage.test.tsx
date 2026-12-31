@@ -125,6 +125,17 @@ describe('ComplaintDetailPage', () => {
     expect(screen.queryByRole('link', { name: /editar/i })).not.toBeInTheDocument();
   });
 
+  it('aceita: situação clara e sem a data de um envio anterior', async () => {
+    vi.mocked(getComplaint).mockResolvedValue({
+      ...open,
+      status: 'READY',
+      forwardedAt: '2026-10-18T12:00:00Z',
+    });
+    renderAt('c1');
+    expect(await screen.findByText('Aceita – aguardando envio à síndica')).toBeInTheDocument();
+    expect(screen.queryByText(/Encaminhada em/)).toBeNull();
+  });
+
   it('vizinho da unidade vê, mas não tem ações', async () => {
     vi.mocked(getComplaint).mockResolvedValue({
       ...open,

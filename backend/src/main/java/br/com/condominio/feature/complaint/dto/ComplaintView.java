@@ -12,7 +12,8 @@ import java.util.UUID;
  * Reclamação como o morador vê (própria, da unidade ou no mural), e também a base das views da
  * gestão e da síndica. Não tem autor nem unidade por construção: nenhum campo aqui pode identificar
  * quem abriu. {@code mine}: o leitor é o autor (só ele edita, cancela, reabre e avalia). A
- * avaliação ({@code rating*}) só vem para o autor e para a gestão/síndica, nunca para vizinhos.
+ * avaliação ({@code rating*}) só vem para o autor e para a gestão/síndica, nunca para vizinhos. No
+ * mural, o motivo da reabertura e a última cobrança (histórico interno) também não vão a terceiros.
  */
 public record ComplaintView(
     UUID id,
@@ -48,7 +49,8 @@ public record ComplaintView(
       CatalogIndex idx,
       List<ComplaintPhotoView> photos,
       boolean mine,
-      boolean includeRating) {
+      boolean includePrivate) {
+    boolean includeHistory = includePrivate || !c.isOnBoard();
     return new ComplaintView(
         c.getId(),
         c.getCode(),
@@ -64,16 +66,16 @@ public record ComplaintView(
         c.getDueDate(),
         c.getRejectionReason(),
         c.getDisapprovalReason(),
-        c.getReopenReason(),
+        includeHistory ? c.getReopenReason() : null,
         c.getResolutionNote(),
         c.getSyndicResponse(),
         c.getSyndicResponseAt(),
         c.getCreatedAt(),
         c.getForwardedAt(),
         c.getResolvedAt(),
-        c.getLastChargedAt(),
-        includeRating && c.getRatingScore() != null ? c.getRatingScore().intValue() : null,
-        includeRating ? c.getRatingComment() : null,
+        includeHistory ? c.getLastChargedAt() : null,
+        includePrivate && c.getRatingScore() != null ? c.getRatingScore().intValue() : null,
+        includePrivate ? c.getRatingComment() : null,
         mine && c.getStatus() == ComplaintStatus.OPEN,
         mine,
         photos);

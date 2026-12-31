@@ -17,7 +17,8 @@ import { ComplaintThumbnail } from '../components/ComplaintThumbnail';
 import { StatusBadge } from '../components/StatusBadge';
 
 const TABS: { key: string; label: string; statuses: ComplaintStatus[] }[] = [
-  { key: 'pending', label: 'Pendentes', statuses: ['OPEN', 'IN_REVIEW', 'READY'] },
+  { key: 'pending', label: 'Pendentes', statuses: ['OPEN', 'IN_REVIEW'] },
+  { key: 'accepted', label: 'Aceitas', statuses: ['READY'] },
   { key: 'forwarded', label: 'Encaminhadas', statuses: ['FORWARDED'] },
   { key: 'resolved', label: 'Resolvidas', statuses: ['RESOLVED'] },
   { key: 'rejected', label: 'Recusadas', statuses: ['REJECTED'] },
@@ -119,6 +120,19 @@ export function ComplaintsAdminPage() {
         ))}
       </div>
 
+      {tab.key === 'accepted' && !loading && rows.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm">
+            Aceitas e ainda não enviadas à síndica. Ela só vê depois do envio.
+          </p>
+          <Button asChild className="min-h-[44px]">
+            <Link to="/admin/reclamacoes/encaminhar">
+              <Send aria-hidden="true" /> Enviar para a síndica
+            </Link>
+          </Button>
+        </div>
+      )}
+
       {tab.key === 'forwarded' && !loading && chargeable.length > 0 && (
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm">
@@ -151,7 +165,13 @@ export function ComplaintsAdminPage() {
 
       {loading && <p>Carregando…</p>}
       {!loading && rows.length === 0 && (
-        <p className="text-muted-foreground">Nenhuma reclamação.</p>
+        <p className="text-muted-foreground">
+          {tab.key === 'pending'
+            ? 'Nenhuma reclamação para analisar.'
+            : tab.key === 'accepted'
+              ? 'Nenhuma reclamação aceita aguardando envio à síndica.'
+              : 'Nenhuma reclamação.'}
+        </p>
       )}
       <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
         {rows.map(({ complaint: c, authorName, unitCode }) => (

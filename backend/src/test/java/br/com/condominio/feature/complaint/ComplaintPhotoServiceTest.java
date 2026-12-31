@@ -215,6 +215,54 @@ class ComplaintPhotoServiceTest {
   }
 
   @Test
+  void photo_accepted_strangerWithUnit_getsContent_untilItGoesBackToReview() {
+    ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.READY);
+    UUID photoId = UUID.randomUUID();
+    UUID stranger = UUID.randomUUID();
+    ComplaintPhoto p = ComplaintPhoto.create(complaint.getId(), "k1", "image/jpeg", 10, 0);
+    when(photoRepo.findByIdAndComplaintId(photoId, complaint.getId())).thenReturn(Optional.of(p));
+    when(storage.getObject("complaints", "k1")).thenReturn(BYTES);
+
+    assertThat(service.photo(complaint.getId(), photoId, stranger, UUID.randomUUID(), false))
+        .isEqualTo(new StoredPhoto(BYTES, "image/jpeg"));
+    assertThatThrownBy(() -> service.photo(complaint.getId(), photoId, stranger, null, false))
+        .extracting("code")
+        .isEqualTo("NO_UNIT");
+
+    complaint.reopenReview(UUID.randomUUID());
+    assertThatThrownBy(
+            () -> service.photo(complaint.getId(), photoId, stranger, UUID.randomUUID(), false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void photo_acceptedOfHiddenType_strangerWithUnit_isNotFound() {
+    ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.READY);
+    when(catalog.isShownOnBoard(complaint.getTypeId())).thenReturn(false);
+    assertThatThrownBy(
+            () ->
+                service.photo(
+                    complaint.getId(),
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    verifyNoInteractions(storage);
+  }
+
+  @Test
+  void photoForSyndic_accepted_isNotFound() {
+    ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.READY);
+    assertThatThrownBy(() -> service.photoForSyndic(complaint.getId(), UUID.randomUUID()))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    verifyNoInteractions(storage);
+  }
+
+  @Test
   void photo_typeHiddenFromBoard_strangerWithUnit_isNotFound() {
     ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.FORWARDED);
     when(catalog.isShownOnBoard(complaint.getTypeId())).thenReturn(false);

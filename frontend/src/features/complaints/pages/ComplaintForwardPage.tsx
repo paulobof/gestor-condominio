@@ -241,7 +241,7 @@ export function ComplaintForwardPage() {
               >
                 <p>
                   Enviar este texto à síndica por WhatsApp? As {ids.length} reclamação(ões) passam a
-                  encaminhadas e aparecem no mural.
+                  aparecer no mural como encaminhadas.
                 </p>
                 <div className="flex gap-2">
                   <Button className="min-h-[44px]" disabled={busy} onClick={send}>
@@ -264,8 +264,8 @@ export function ComplaintForwardPage() {
                 className="space-y-2 rounded-md border p-3"
               >
                 <p>
-                  Você já enviou este texto à síndica? As {ids.length} reclamação(ões) vão aparecer
-                  no mural como encaminhadas.
+                  Você já enviou este texto à síndica? As {ids.length} reclamação(ões) passam a
+                  aparecer no mural como encaminhadas.
                 </p>
                 <div className="flex gap-2">
                   <Button className="min-h-[44px]" disabled={busy} onClick={confirm}>

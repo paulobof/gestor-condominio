@@ -5,10 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Page, PageHeader } from '@/components/layout/Page';
 import {
+  BOARD_STATUSES,
+  STATUS_LABEL,
   getCatalog,
   listBoard,
   listMine,
   listUnit,
+  type BoardStatus,
   type Catalog,
   type Complaint,
 } from '../api/complaintsApi';
@@ -27,7 +30,7 @@ export function ComplaintsPage() {
   const [catalog, setCatalog] = useState<Catalog>({ types: [], locations: [] });
   const [typeId, setTypeId] = useState('');
   const [locationId, setLocationId] = useState('');
-  const [status, setStatus] = useState<'' | 'FORWARDED' | 'RESOLVED'>('');
+  const [status, setStatus] = useState<'' | BoardStatus>('');
   const [board, setBoard] = useState<Complaint[]>([]);
   const [mine, setMine] = useState<Complaint[]>([]);
   const [unit, setUnit] = useState<Complaint[]>([]);
@@ -181,8 +184,11 @@ export function ComplaintsPage() {
               onChange={(e) => setStatus(e.target.value as typeof status)}
             >
               <option value="">Todos</option>
-              <option value="FORWARDED">Encaminhada</option>
-              <option value="RESOLVED">Resolvida</option>
+              {BOARD_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -190,8 +196,8 @@ export function ComplaintsPage() {
 
       {tab === 'board' && (
         <p className="text-sm text-muted-foreground">
-          Reclamações já encaminhadas à síndica. Antes de registrar uma nova, veja se o problema já
-          está aqui.
+          Reclamações aceitas pela gestão: aguardando envio à síndica, já encaminhadas a ela ou
+          resolvidas. Antes de registrar uma nova, veja se o problema já está aqui.
         </p>
       )}
 
@@ -200,7 +206,7 @@ export function ComplaintsPage() {
       {!loading && !error && list.length === 0 && (
         <p className="text-muted-foreground">
           {tab === 'board'
-            ? 'Nenhuma reclamação encaminhada.'
+            ? 'Nenhuma reclamação aceita, encaminhada ou resolvida.'
             : tab === 'mine'
               ? 'Você ainda não registrou reclamações.'
               : 'Nenhuma reclamação registrada pela sua unidade.'}

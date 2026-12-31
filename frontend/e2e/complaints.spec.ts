@@ -154,6 +154,39 @@ test.describe('Reclamações', () => {
     await expect(page.getByText('Prazo: 30/11/2026')).toBeVisible();
   });
 
+  test('aceita aparece no mural e na aba Aceitas da gestão, e cabe em 360px', async ({
+    page,
+    mock,
+  }) => {
+    const ready = { ...COMPLAINT, status: 'READY', editable: false };
+    const pageOf = (content: unknown[]) => ({
+      content,
+      totalElements: content.length,
+      totalPages: 1,
+      number: 0,
+    });
+    const label = 'Aceita – aguardando envio à síndica';
+    const noSideScroll = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    mock.get(/\/complaints\/board$/, pageOf([ready]));
+    mock.get('/admin/complaints', pageOf([{ complaint: ready, authorName: null, unitCode: null }]));
+
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('/reclamacoes');
+    await expect(page.getByRole('link', { name: /#123/ }).getByText(label)).toBeVisible();
+    expect(await noSideScroll()).toBe(true);
+    const filtered = page.waitForRequest((r) => r.url().includes('status=READY'));
+    await page.getByLabel('Status').selectOption({ label });
+    await filtered;
+
+    await page.goto('/admin/reclamacoes');
+    await page.getByRole('tab', { name: 'Aceitas' }).click();
+    await expect(page.getByRole('link', { name: /#123/ }).getByText(label)).toBeVisible();
+    expect(await noSideScroll()).toBe(true);
+    await page.getByRole('link', { name: 'Enviar para a síndica' }).click();
+    await expect(page).toHaveURL(/\/admin\/reclamacoes\/encaminhar$/);
+  });
+
   test('endereço antigo /chamados redireciona para /reclamacoes', async ({ page, mock }) => {
     mock.get('/complaints/c1', COMPLAINT);
 

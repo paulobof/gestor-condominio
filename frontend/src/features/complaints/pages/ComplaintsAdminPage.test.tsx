@@ -11,7 +11,7 @@ vi.mock('../api/complaintsApi', async (orig) => {
 });
 
 import { ComplaintsAdminPage } from './ComplaintsAdminPage';
-import { adminQueue, chargeSyndic, type Complaint } from '../api/complaintsApi';
+import { adminQueue, chargeSyndic, STATUS_LABEL, type Complaint } from '../api/complaintsApi';
 
 const c: Complaint = {
   id: 'c1',
@@ -55,7 +55,7 @@ describe('ComplaintsAdminPage', () => {
       </MemoryRouter>
     );
     expect(await screen.findByText(/Ana Souza · T2-51/)).toBeInTheDocument();
-    expect(adminQueue).toHaveBeenCalledWith(['OPEN', 'IN_REVIEW', 'READY'], 0);
+    expect(adminQueue).toHaveBeenCalledWith(['OPEN', 'IN_REVIEW'], 0);
   });
 
   it('troca de aba consulta o status correspondente', async () => {
@@ -67,6 +67,42 @@ describe('ComplaintsAdminPage', () => {
     await screen.findByText(/Ana Souza/);
     await userEvent.click(screen.getByRole('tab', { name: 'Encaminhadas' }));
     expect(adminQueue).toHaveBeenLastCalledWith(['FORWARDED'], 0);
+  });
+
+  it('aba "Aceitas" traz as que aguardam envio e leva à tela de encaminhar', async () => {
+    vi.mocked(adminQueue).mockResolvedValue({
+      content: [{ complaint: { ...c, status: 'READY' }, authorName: 'Ana Souza', unitCode: null }],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+    });
+    render(
+      <MemoryRouter>
+        <ComplaintsAdminPage />
+      </MemoryRouter>
+    );
+    await screen.findByText(/Ana Souza/);
+    expect(screen.queryByRole('link', { name: 'Enviar para a síndica' })).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: 'Aceitas' }));
+    expect(adminQueue).toHaveBeenLastCalledWith(['READY'], 0);
+    expect(await screen.findByRole('link', { name: 'Enviar para a síndica' })).toHaveAttribute(
+      'href',
+      '/admin/reclamacoes/encaminhar'
+    );
+  });
+
+  it('as abas cobrem todos os status, sem repetir', async () => {
+    render(
+      <MemoryRouter>
+        <ComplaintsAdminPage />
+      </MemoryRouter>
+    );
+    await screen.findByText(/Ana Souza/);
+    vi.mocked(adminQueue).mockClear();
+    for (const t of screen.getAllByRole('tab')) await userEvent.click(t);
+    await userEvent.click(screen.getAllByRole('tab')[0]);
+    const seen = vi.mocked(adminQueue).mock.calls.flatMap(([statuses]) => statuses);
+    expect([...seen].sort()).toEqual(Object.keys(STATUS_LABEL).sort());
   });
 
   it('tem atalho para encaminhar à síndica', async () => {
@@ -106,7 +142,7 @@ describe('ComplaintsAdminPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }));
     expect(await screen.findByText(/Beto Lima/)).toBeInTheDocument();
     expect(screen.getByText(/Ana Souza/)).toBeInTheDocument();
-    expect(adminQueue).toHaveBeenLastCalledWith(['OPEN', 'IN_REVIEW', 'READY'], 1);
+    expect(adminQueue).toHaveBeenLastCalledWith(['OPEN', 'IN_REVIEW'], 1);
     expect(screen.queryByRole('button', { name: 'Carregar mais' })).not.toBeInTheDocument();
   });
 

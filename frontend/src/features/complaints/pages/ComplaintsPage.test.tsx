@@ -97,6 +97,45 @@ describe('ComplaintsPage', () => {
     });
   });
 
+  it('mural mostra a aceita com a situação clara e filtra por ela', async () => {
+    vi.mocked(listBoard).mockResolvedValue({
+      content: [{ ...base, status: 'READY', dueDate: null, syndicResponse: null }],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+    });
+    renderPage();
+    const card = await screen.findByRole('link', { name: /#123/ });
+    expect(within(card).getByText('Aceita – aguardando envio à síndica')).toBeInTheDocument();
+    const filter = screen.getByLabelText('Status');
+    expect(
+      within(filter)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Todos', 'Aceita – aguardando envio à síndica', 'Encaminhada', 'Resolvida']);
+    await userEvent.selectOptions(filter, 'READY');
+    expect(listBoard).toHaveBeenLastCalledWith({
+      typeId: undefined,
+      locationId: undefined,
+      status: 'READY',
+      page: 0,
+    });
+  });
+
+  it('mural explica o que aparece e o estado vazio', async () => {
+    vi.mocked(listBoard).mockResolvedValue({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      number: 0,
+    });
+    renderPage();
+    expect(
+      await screen.findByText('Nenhuma reclamação aceita, encaminhada ou resolvida.')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Reclamações aceitas pela gestão/)).toBeInTheDocument();
+  });
+
   it('filtro de tipo do mural não lista tipos que não vão ao mural', async () => {
     vi.mocked(getCatalog).mockResolvedValue({
       types: [

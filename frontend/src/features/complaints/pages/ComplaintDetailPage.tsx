@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DetailLayout, Page } from '@/components/layout/Page';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { MobileActionBar } from '@/components/layout/PageActions';
+import { ListSkeleton } from '@/components/list/ListStates';
+import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import { formatDateBR, formatInstantBR } from '@/lib/date';
+import { Textarea } from '@/components/ui/textarea';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import {
   backendMessage,
   CANCELLABLE,
@@ -17,12 +19,14 @@ import {
   type Complaint,
 } from '../api/complaintsApi';
 import { RatingForm } from '../components/RatingForm';
-import { StatusBadge } from '../components/StatusBadge';
+import { BackLink, ComplaintHeading, TimelineCard } from '../components/ComplaintDetailParts';
+import { SyndicResponse } from '../components/SyndicResponse';
 import { ComplaintPhotos } from '../components/ComplaintPhotos';
 
 export function ComplaintDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const desktop = useIsDesktop();
   const [c, setC] = useState<Complaint | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -66,48 +70,101 @@ export function ComplaintDetailPage() {
     }
   };
 
-  if (notFound) return <Page variant="detail">Reclamação não encontrada.</Page>;
-  if (!c) return <Page variant="detail">Carregando…</Page>;
+  if (notFound)
+    return (
+      <Page variant="detail">
+        <BackLink to="/reclamacoes" />
+        <p>Reclamação não encontrada.</p>
+      </Page>
+    );
+  if (!c)
+    return (
+      <Page variant="detail">
+        <ListSkeleton rows={2} />
+      </Page>
+    );
 
   // Só o autor age; vizinhos da unidade e o mural só leem.
   const canCancel = !!c.mine && CANCELLABLE.includes(c.status);
   const canReopen = !!c.mine && REOPENABLE.includes(c.status);
 
+  const actions = (canCancel || canReopen) && (
+    <>
+      {canCancel && !confirming && (
+        <div className="flex gap-2 lg:flex-col">
+          {c.editable && (
+            <Button asChild variant="outline" className="flex-1 lg:flex-none">
+              <Link to={`/reclamacoes/${c.id}/editar`}>Editar</Link>
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            className="flex-1 border-destructive/60 text-destructive lg:flex-none"
+            onClick={() => setConfirming(true)}
+          >
+            Cancelar reclamação
+          </Button>
+        </div>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-label="Confirmar cancelamento" className="space-y-2">
+          <p>Cancelar esta reclamação? Essa ação não pode ser desfeita.</p>
+          <div className="flex gap-2">
+            <Button variant="destructive" disabled={busy} onClick={cancel}>
+              Sim, cancelar
+            </Button>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              Voltar
+            </Button>
+          </div>
+        </div>
+      )}
+      {canReopen && !reopening && (
+        <Button variant="outline" className="w-full" onClick={() => setReopening(true)}>
+          Reabrir reclamação
+        </Button>
+      )}
+      {reopening && (
+        <div className="space-y-2">
+          <Label htmlFor="reopen-reason">Motivo da reabertura</Label>
+          <Textarea
+            id="reopen-reason"
+            maxLength={500}
+            rows={3}
+            value={reopenReason}
+            onChange={(e) => setReopenReason(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button disabled={busy || !reopenReason.trim()} onClick={reopen}>
+              Reabrir
+            </Button>
+            <Button variant="outline" onClick={() => setReopening(false)}>
+              Voltar
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <Page variant="detail">
-      <Button asChild variant="ghost" className="-ml-2 min-h-[44px] px-2">
-        <Link to="/reclamacoes">
-          <ArrowLeft aria-hidden="true" /> Voltar
-        </Link>
-      </Button>
+      <BackLink to="/reclamacoes" />
       <DetailLayout
         main={
           <Card>
-            <CardHeader className="space-y-2">
-              <span className="text-sm text-muted-foreground">
-                {c.code != null ? `#${c.code}` : ''}
-              </span>
-              <CardTitle>
-                {c.typeName} › {c.subtypeName}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+            <ComplaintHeading c={c} />
+            <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
               <p className="whitespace-pre-wrap">{c.description}</p>
               <ComplaintPhotos complaintId={c.id} photos={c.photos} />
-              {c.syndicResponse && (
-                <section className="space-y-1 rounded-md border-l-4 border-indigo-500 bg-indigo-50 p-3">
-                  <h2 className="text-sm font-semibold">Resposta da síndica</h2>
-                  <p className="whitespace-pre-wrap">{c.syndicResponse}</p>
-                  {c.syndicResponseAt && (
-                    <p className="text-xs text-muted-foreground">
-                      Atualizada em {formatInstantBR(c.syndicResponseAt)}
-                    </p>
-                  )}
-                </section>
+              <SyndicResponse c={c} />
+              {c.rejectionReason && (
+                <p className="text-red-800 dark:text-red-300">Motivo: {c.rejectionReason}</p>
               )}
-              {c.rejectionReason && <p className="text-red-800">Motivo: {c.rejectionReason}</p>}
               {c.disapprovalReason && (
-                <p className="text-rose-800">Motivo da reprovação: {c.disapprovalReason}</p>
+                <p className="text-rose-800 dark:text-rose-300">
+                  Motivo da reprovação: {c.disapprovalReason}
+                </p>
               )}
               {c.resolutionNote && <p>Resolução: {c.resolutionNote}</p>}
               {c.reopenReason && c.status === 'OPEN' && (
@@ -118,107 +175,17 @@ export function ComplaintDetailPage() {
           </Card>
         }
         aside={
-          <Card>
-            <CardContent className="space-y-3 pt-6">
-              <StatusBadge status={c.status} />
-              <p className="text-sm text-muted-foreground">
-                {c.locationName}
-                {c.locationDetail ? ` — ${c.locationDetail}` : ''}
-              </p>
-              <dl className="space-y-1 text-sm">
-                <div>Aberta em {formatInstantBR(c.createdAt)}</div>
-                {/* Reaberta e aceita de novo guarda a data do envio anterior: não vale mais. */}
-                {c.forwardedAt && !CANCELLABLE.includes(c.status) && (
-                  <div>Encaminhada em {formatInstantBR(c.forwardedAt)}</div>
-                )}
-                {c.dueDate && <div className="font-medium">Prazo: {formatDateBR(c.dueDate)}</div>}
-                {c.resolvedAt && <div>Resolvida em {formatInstantBR(c.resolvedAt)}</div>}
-              </dl>
-
-              {canCancel && !confirming && (
-                <div className="flex flex-col gap-2">
-                  {c.editable && (
-                    <Button asChild variant="outline" className="min-h-[44px]">
-                      <Link to={`/reclamacoes/${c.id}/editar`}>Editar</Link>
-                    </Button>
-                  )}
-                  <Button
-                    variant="destructive"
-                    className="min-h-[44px]"
-                    onClick={() => setConfirming(true)}
-                  >
-                    Cancelar reclamação
-                  </Button>
-                </div>
-              )}
-              {confirming && (
-                <div
-                  role="alertdialog"
-                  aria-label="Confirmar cancelamento"
-                  className="space-y-2 rounded-md border p-3"
-                >
-                  <p>Cancelar esta reclamação? Essa ação não pode ser desfeita.</p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="destructive"
-                      className="min-h-[44px]"
-                      disabled={busy}
-                      onClick={cancel}
-                    >
-                      Sim, cancelar
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="min-h-[44px]"
-                      onClick={() => setConfirming(false)}
-                    >
-                      Voltar
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {canReopen && !reopening && (
-                <Button
-                  variant="outline"
-                  className="min-h-[44px] w-full"
-                  onClick={() => setReopening(true)}
-                >
-                  Reabrir reclamação
-                </Button>
-              )}
-              {reopening && (
-                <div className="space-y-2 rounded-md border p-3">
-                  <Label htmlFor="reopen-reason">Motivo da reabertura</Label>
-                  <textarea
-                    id="reopen-reason"
-                    maxLength={500}
-                    rows={3}
-                    value={reopenReason}
-                    onChange={(e) => setReopenReason(e.target.value)}
-                    className="w-full rounded-md border p-2 text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      className="min-h-[44px]"
-                      disabled={busy || !reopenReason.trim()}
-                      onClick={reopen}
-                    >
-                      Reabrir
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="min-h-[44px]"
-                      onClick={() => setReopening(false)}
-                    >
-                      Voltar
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <>
+            <TimelineCard c={c} />
+            {desktop && actions && (
+              <Card>
+                <CardContent className="space-y-3 pt-6">{actions}</CardContent>
+              </Card>
+            )}
+          </>
         }
       />
+      {!desktop && actions && <MobileActionBar>{actions}</MobileActionBar>}
     </Page>
   );
 }

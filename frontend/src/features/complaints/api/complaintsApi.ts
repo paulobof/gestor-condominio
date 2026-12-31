@@ -67,6 +67,17 @@ export interface Complaint {
   /** O leitor é o autor: só ele edita, cancela, reabre e avalia. */
   mine?: boolean;
   photos: ComplaintPhoto[];
+  /** Datas das etapas do ciclo atual (depois da última reabertura). */
+  progress?: ComplaintProgress;
+}
+
+/** Só datas: quem agiu e os motivos não vêm aqui. */
+export interface ComplaintProgress {
+  reopenedAt: string | null;
+  receivedAt: string | null;
+  acceptedAt: string | null;
+  forwardedAt: string | null;
+  closedAt: string | null;
 }
 
 export interface Page<T> {

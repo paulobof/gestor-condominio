@@ -115,7 +115,7 @@ describe('ComplaintDetailPage', () => {
   it('mostra datas de instante no fuso de São Paulo', async () => {
     vi.mocked(getComplaint).mockResolvedValue({ ...open, createdAt: '2026-10-18T02:30:00Z' });
     renderAt('c1');
-    expect(await screen.findByText('Aberta em 17/10/2026')).toBeInTheDocument();
+    expect(await screen.findByText('17/10/2026 às 23:30')).toBeInTheDocument();
   });
 
   it('autor cancela também depois de aceita (antes de encaminhar), sem poder editar', async () => {

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DetailLayout, Page } from '@/components/layout/Page';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { MobileActionBar, scrollToSection } from '@/components/layout/PageActions';
+import { ListSkeleton } from '@/components/list/ListStates';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDateBR, formatInstantBR, todayIsoSP } from '@/lib/date';
+import { Textarea } from '@/components/ui/textarea';
+import { formatDateBR, formatInstantBR, formatInstantTimeBR, todayIsoSP } from '@/lib/date';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import {
   STATUS_LABEL,
   adminAction,
@@ -29,7 +32,7 @@ import {
 } from '../api/complaintsApi';
 import { CatalogSelects, type CatalogSelection } from '../components/CatalogSelects';
 import { ComplaintPhotos } from '../components/ComplaintPhotos';
-import { StatusBadge } from '../components/StatusBadge';
+import { BackLink, ComplaintHeading, TimelineCard } from '../components/ComplaintDetailParts';
 
 function describeEvent(e: ComplaintEvent): string {
   const text = describeKind(e);
@@ -70,8 +73,10 @@ function describeKind(e: ComplaintEvent): string {
 
 export function ComplaintAdminDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const desktop = useIsDesktop();
   const [d, setD] = useState<AdminComplaintDetail | null>(null);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [selection, setSelection] = useState<CatalogSelection>({
@@ -93,7 +98,10 @@ export function ComplaintAdminDetailPage() {
     if (!id) return;
     adminDetail(id)
       .then(setD)
-      .catch(() => toast.error('Erro ao carregar a reclamação.'));
+      .catch(() => {
+        setFailed(true);
+        toast.error('Erro ao carregar a reclamação.');
+      });
     getCatalog()
       .then(setCatalog)
       .catch(() => {});
@@ -113,7 +121,19 @@ export function ComplaintAdminDetailPage() {
     }
   };
 
-  if (!d || !id) return <Page variant="detail">Carregando…</Page>;
+  if (failed)
+    return (
+      <Page variant="detail">
+        <BackLink to="/admin/reclamacoes" />
+        <p>Não foi possível carregar a reclamação.</p>
+      </Page>
+    );
+  if (!d || !id)
+    return (
+      <Page variant="detail">
+        <ListSkeleton rows={2} />
+      </Page>
+    );
   const c = d.complaint;
   const canEdit = c.status === 'IN_REVIEW' || c.status === 'READY';
   const canReject = c.status === 'OPEN' || c.status === 'IN_REVIEW' || c.status === 'READY';
@@ -169,333 +189,314 @@ export function ComplaintAdminDetailPage() {
     if (ok) setRejecting(false);
   };
 
+  // Decisão da triagem (uma linha de botões) e, depois de enviada, os formulários da síndica.
+  const triage = canReject && (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {c.status === 'OPEN' && (
+          <Button
+            disabled={busy}
+            onClick={() => run(() => adminAction(id, 'start-review'), 'Análise iniciada.')}
+          >
+            Iniciar análise
+          </Button>
+        )}
+        {c.status === 'IN_REVIEW' && (
+          <Button
+            disabled={busy}
+            onClick={() => run(() => adminAction(id, 'ready'), 'Reclamação aceita.')}
+          >
+            Aceitar
+          </Button>
+        )}
+        {c.status === 'READY' && (
+          <Button asChild>
+            <Link to="/admin/reclamacoes/encaminhar">Enviar para a síndica</Link>
+          </Button>
+        )}
+        {c.status === 'READY' && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => run(() => adminAction(id, 'reopen-review'), 'Voltou para análise.')}
+          >
+            Voltar para análise
+          </Button>
+        )}
+        {canEdit && !editing && (
+          <Button variant="outline" onClick={startEdit}>
+            Editar
+          </Button>
+        )}
+        {canReject && !rejecting && (
+          <Button
+            variant="outline"
+            className="border-destructive/60 text-destructive"
+            onClick={() => setRejecting(true)}
+          >
+            Recusar
+          </Button>
+        )}
+      </div>
+
+      {rejecting && (
+        <div className="space-y-2 rounded-md border p-3">
+          <Label htmlFor="adm-reason">Motivo da recusa</Label>
+          <Input
+            id="adm-reason"
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button variant="destructive" disabled={busy} onClick={confirmReject}>
+              Confirmar recusa
+            </Button>
+            <Button variant="outline" onClick={() => setRejecting(false)}>
+              Voltar
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  const forwarded = (c.status === 'FORWARDED' || c.status === 'RESOLVED') && (
+    <Card id="acoes" className="scroll-mt-4">
+      <CardHeader>
+        <h2 className="text-lg font-semibold leading-none">Acompanhamento da síndica</h2>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {c.status === 'FORWARDED' && (
+          <div className="space-y-2 rounded-md border p-3">
+            <p className="text-sm">
+              {c.lastChargedAt
+                ? `Última cobrança em ${formatInstantBR(c.lastChargedAt)}`
+                : 'A síndica ainda não foi cobrada.'}
+            </p>
+            {chargeable && (
+              <Button variant="outline" disabled={busy} onClick={charge}>
+                Cobrar síndica
+              </Button>
+            )}
+          </div>
+        )}
+
+        {c.status === 'FORWARDED' && (
+          <div className="grid gap-4">
+            <p className="text-sm text-muted-foreground">
+              Registre aqui o que a síndica decidiu (fica marcado como em nome dela).
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="adm-due">Prazo informado pela síndica</Label>
+              <Input
+                id="adm-due"
+                type="date"
+                value={dueDate || c.dueDate || ''}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
+              <Button
+                disabled={busy || !dueDate}
+                onClick={() => run(() => adminSetDueDate(id, dueDate), 'Prazo salvo.')}
+              >
+                Salvar prazo
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="adm-note">Observação da resolução (opcional)</Label>
+              <Input
+                id="adm-note"
+                maxLength={500}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => run(() => adminResolve(id, note.trim()), 'Reclamação resolvida.')}
+              >
+                Marcar como resolvida
+              </Button>
+            </div>
+            {!disapproving && (
+              <Button variant="destructive" onClick={() => setDisapproving(true)}>
+                Reprovar (pela síndica)
+              </Button>
+            )}
+            {disapproving && (
+              <div className="space-y-2 rounded-md border p-3">
+                <Label htmlFor="adm-disapprove">Motivo da reprovação</Label>
+                <Input
+                  id="adm-disapprove"
+                  maxLength={500}
+                  value={disapproveReason}
+                  onChange={(e) => setDisapproveReason(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="destructive"
+                    disabled={busy || !disapproveReason.trim()}
+                    onClick={confirmDisapprove}
+                  >
+                    Confirmar reprovação
+                  </Button>
+                  <Button variant="outline" onClick={() => setDisapproving(false)}>
+                    Voltar
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(c.status === 'FORWARDED' || c.status === 'RESOLVED') && (
+          <div className="space-y-2">
+            <Label htmlFor="adm-response">Resposta da síndica (visível aos moradores)</Label>
+            <Textarea
+              id="adm-response"
+              rows={4}
+              maxLength={2000}
+              value={response ?? c.syndicResponse ?? ''}
+              onChange={(e) => setResponse(e.target.value)}
+            />
+            <Button
+              disabled={busy || response === null}
+              onClick={async () => {
+                const ok = await run(
+                  () => adminSetSyndicResponse(id, (response ?? '').trim()),
+                  'Resposta salva.'
+                );
+                if (ok) setResponse(null);
+              }}
+            >
+              Salvar resposta
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   return (
     <Page variant="detail">
-      <Button asChild variant="ghost" className="-ml-2 min-h-[44px] px-2">
-        <Link to="/admin/reclamacoes">
-          <ArrowLeft aria-hidden="true" /> Voltar
-        </Link>
-      </Button>
+      <BackLink to="/admin/reclamacoes" />
 
       <DetailLayout
         main={
-          <>
-            <Card>
-              <CardHeader className="space-y-2">
-                <span className="text-sm text-muted-foreground">#{c.code}</span>
-                <CardTitle>
-                  {c.typeName} › {c.subtypeName} — {c.locationName}
-                  {c.locationDetail ? ` (${c.locationDetail})` : ''}
-                </CardTitle>
-                {d.authorName && (
-                  <p className="text-sm text-muted-foreground">
-                    {d.authorName} · {d.unitCode ?? '—'}
-                  </p>
-                )}
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {!editing && <p className="whitespace-pre-wrap">{c.description}</p>}
-                {editing && catalog && (
-                  <div className="space-y-3">
-                    <CatalogSelects
-                      catalog={catalog}
-                      value={selection}
-                      onChange={setSelection}
-                      fallback={{
-                        typeId: c.typeId,
-                        typeName: c.typeName,
-                        subtypeId: c.subtypeId,
-                        subtypeName: c.subtypeName,
-                        locationId: c.locationId,
-                        locationName: c.locationName,
-                      }}
-                    />
-                    <Label htmlFor="adm-detail">Complemento do local</Label>
-                    <Input
-                      id="adm-detail"
-                      maxLength={200}
-                      value={detailText}
-                      onChange={(e) => setDetailText(e.target.value)}
-                    />
-                    <Label htmlFor="adm-desc">Descrição</Label>
-                    <textarea
-                      id="adm-desc"
-                      rows={5}
-                      maxLength={2000}
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    />
-                    <div className="flex gap-2">
-                      <Button className="min-h-[44px]" disabled={busy} onClick={saveEdit}>
-                        Salvar edição
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="min-h-[44px]"
-                        onClick={() => setEditing(false)}
-                      >
-                        Descartar
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                <ComplaintPhotos complaintId={c.id} photos={c.photos} />
-                {c.dueDate && <p className="font-medium">Prazo atual: {formatDateBR(c.dueDate)}</p>}
-                {c.rejectionReason && <p className="text-red-800">Motivo: {c.rejectionReason}</p>}
-                {c.disapprovalReason && (
-                  <p className="text-rose-800">Reprovada pela síndica: {c.disapprovalReason}</p>
-                )}
-                {c.resolutionNote && <p>Resolução: {c.resolutionNote}</p>}
-                {c.reopenReason && (
-                  <p className="text-sm">Motivo da última reabertura: {c.reopenReason}</p>
-                )}
-                {c.ratingScore != null && (
-                  <p className="text-sm">
-                    Avaliação do morador: {'★'.repeat(c.ratingScore)} ({c.ratingScore}/5)
-                    {c.ratingComment ? ` — ${c.ratingComment}` : ''}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Histórico</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ol className="space-y-1 text-sm">
-                  {d.events.map((e, i) => (
-                    <li key={i}>
-                      <span className="text-muted-foreground">
-                        {formatInstantBR(e.createdAt)} —{' '}
-                      </span>
-                      {describeEvent(e)}
-                    </li>
-                  ))}
-                </ol>
-              </CardContent>
-            </Card>
-          </>
-        }
-        aside={
           <Card>
-            <CardHeader>
-              <StatusBadge status={c.status} />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {c.status === 'OPEN' && (
-                  <Button
-                    className="min-h-[44px]"
-                    disabled={busy}
-                    onClick={() => run(() => adminAction(id, 'start-review'), 'Análise iniciada.')}
-                  >
-                    Iniciar análise
-                  </Button>
-                )}
-                {c.status === 'IN_REVIEW' && (
-                  <Button
-                    className="min-h-[44px]"
-                    disabled={busy}
-                    onClick={() => run(() => adminAction(id, 'ready'), 'Reclamação aceita.')}
-                  >
-                    Aceitar
-                  </Button>
-                )}
-                {c.status === 'READY' && (
-                  <Button asChild className="min-h-[44px]">
-                    <Link to="/admin/reclamacoes/encaminhar">Enviar para a síndica</Link>
-                  </Button>
-                )}
-                {c.status === 'READY' && (
-                  <Button
-                    variant="outline"
-                    className="min-h-[44px]"
-                    disabled={busy}
-                    onClick={() =>
-                      run(() => adminAction(id, 'reopen-review'), 'Voltou para análise.')
-                    }
-                  >
-                    Voltar para análise
-                  </Button>
-                )}
-                {canEdit && !editing && (
-                  <Button variant="outline" className="min-h-[44px]" onClick={startEdit}>
-                    Editar
-                  </Button>
-                )}
-                {canReject && !rejecting && (
-                  <Button
-                    variant="destructive"
-                    className="min-h-[44px]"
-                    onClick={() => setRejecting(true)}
-                  >
-                    Recusar
-                  </Button>
-                )}
-              </div>
-
-              {rejecting && (
-                <div className="space-y-2 rounded-md border p-3">
-                  <Label htmlFor="adm-reason">Motivo da recusa</Label>
+            <ComplaintHeading c={c}>
+              {d.authorName && (
+                <p className="text-sm">
+                  {d.authorName} · {d.unitCode ?? '—'}
+                </p>
+              )}
+            </ComplaintHeading>
+            <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
+              {!editing && <p className="whitespace-pre-wrap">{c.description}</p>}
+              {editing && catalog && (
+                <div className="space-y-3">
+                  <CatalogSelects
+                    catalog={catalog}
+                    value={selection}
+                    onChange={setSelection}
+                    fallback={{
+                      typeId: c.typeId,
+                      typeName: c.typeName,
+                      subtypeId: c.subtypeId,
+                      subtypeName: c.subtypeName,
+                      locationId: c.locationId,
+                      locationName: c.locationName,
+                    }}
+                  />
+                  <Label htmlFor="adm-detail">Complemento do local</Label>
                   <Input
-                    id="adm-reason"
-                    maxLength={500}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
+                    id="adm-detail"
+                    maxLength={200}
+                    value={detailText}
+                    onChange={(e) => setDetailText(e.target.value)}
+                  />
+                  <Label htmlFor="adm-desc">Descrição</Label>
+                  <Textarea
+                    id="adm-desc"
+                    rows={5}
+                    maxLength={2000}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
                   />
                   <div className="flex gap-2">
-                    <Button
-                      variant="destructive"
-                      className="min-h-[44px]"
-                      disabled={busy}
-                      onClick={confirmReject}
-                    >
-                      Confirmar recusa
+                    <Button disabled={busy} onClick={saveEdit}>
+                      Salvar edição
                     </Button>
-                    <Button
-                      variant="outline"
-                      className="min-h-[44px]"
-                      onClick={() => setRejecting(false)}
-                    >
-                      Voltar
+                    <Button variant="outline" onClick={() => setEditing(false)}>
+                      Descartar
                     </Button>
                   </div>
                 </div>
               )}
 
-              {c.status === 'FORWARDED' && (
-                <div className="space-y-2 rounded-md border p-3">
-                  <p className="text-sm">
-                    {c.lastChargedAt
-                      ? `Última cobrança em ${formatInstantBR(c.lastChargedAt)}`
-                      : 'A síndica ainda não foi cobrada.'}
-                  </p>
-                  {chargeable && (
-                    <Button
-                      variant="outline"
-                      className="min-h-[44px]"
-                      disabled={busy}
-                      onClick={charge}
-                    >
-                      Cobrar síndica
-                    </Button>
-                  )}
-                </div>
+              <ComplaintPhotos complaintId={c.id} photos={c.photos} />
+              {c.rejectionReason && (
+                <p className="text-red-800 dark:text-red-300">Motivo: {c.rejectionReason}</p>
               )}
-
-              {c.status === 'FORWARDED' && (
-                <div className="grid gap-4">
-                  <p className="text-sm text-muted-foreground">
-                    Registre aqui o que a síndica decidiu (fica marcado como em nome dela).
-                  </p>
-                  <div className="space-y-2">
-                    <Label htmlFor="adm-due">Prazo informado pela síndica</Label>
-                    <Input
-                      id="adm-due"
-                      type="date"
-                      value={dueDate || c.dueDate || ''}
-                      onChange={(e) => setDueDate(e.target.value)}
-                    />
-                    <Button
-                      className="min-h-[44px]"
-                      disabled={busy || !dueDate}
-                      onClick={() => run(() => adminSetDueDate(id, dueDate), 'Prazo salvo.')}
-                    >
-                      Salvar prazo
-                    </Button>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="adm-note">Observação da resolução (opcional)</Label>
-                    <Input
-                      id="adm-note"
-                      maxLength={500}
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                    />
-                    <Button
-                      variant="outline"
-                      className="min-h-[44px]"
-                      disabled={busy}
-                      onClick={() =>
-                        run(() => adminResolve(id, note.trim()), 'Reclamação resolvida.')
-                      }
-                    >
-                      Marcar como resolvida
-                    </Button>
-                  </div>
-                  {!disapproving && (
-                    <Button
-                      variant="destructive"
-                      className="min-h-[44px]"
-                      onClick={() => setDisapproving(true)}
-                    >
-                      Reprovar (pela síndica)
-                    </Button>
-                  )}
-                  {disapproving && (
-                    <div className="space-y-2 rounded-md border p-3">
-                      <Label htmlFor="adm-disapprove">Motivo da reprovação</Label>
-                      <Input
-                        id="adm-disapprove"
-                        maxLength={500}
-                        value={disapproveReason}
-                        onChange={(e) => setDisapproveReason(e.target.value)}
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          variant="destructive"
-                          className="min-h-[44px]"
-                          disabled={busy || !disapproveReason.trim()}
-                          onClick={confirmDisapprove}
-                        >
-                          Confirmar reprovação
-                        </Button>
-                        <Button
-                          variant="outline"
-                          className="min-h-[44px]"
-                          onClick={() => setDisapproving(false)}
-                        >
-                          Voltar
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              {c.disapprovalReason && (
+                <p className="text-rose-800 dark:text-rose-300">
+                  Reprovada pela síndica: {c.disapprovalReason}
+                </p>
               )}
-
-              {(c.status === 'FORWARDED' || c.status === 'RESOLVED') && (
-                <div className="space-y-2">
-                  <Label htmlFor="adm-response">Resposta da síndica (visível aos moradores)</Label>
-                  <textarea
-                    id="adm-response"
-                    rows={4}
-                    maxLength={2000}
-                    value={response ?? c.syndicResponse ?? ''}
-                    onChange={(e) => setResponse(e.target.value)}
-                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  />
-                  <Button
-                    className="min-h-[44px]"
-                    disabled={busy || response === null}
-                    onClick={async () => {
-                      const ok = await run(
-                        () => adminSetSyndicResponse(id, (response ?? '').trim()),
-                        'Resposta salva.'
-                      );
-                      if (ok) setResponse(null);
-                    }}
-                  >
-                    Salvar resposta
-                  </Button>
-                </div>
+              {c.resolutionNote && <p>Resolução: {c.resolutionNote}</p>}
+              {c.reopenReason && (
+                <p className="text-sm">Motivo da última reabertura: {c.reopenReason}</p>
+              )}
+              {c.ratingScore != null && (
+                <p className="text-sm">
+                  Avaliação do morador: {'★'.repeat(c.ratingScore)} ({c.ratingScore}/5)
+                  {c.ratingComment ? ` — ${c.ratingComment}` : ''}
+                </p>
               )}
             </CardContent>
           </Card>
         }
+        aside={
+          <>
+            {desktop && triage && (
+              <Card>
+                <CardContent className="pt-6">{triage}</CardContent>
+              </Card>
+            )}
+            <TimelineCard c={c} />
+            {forwarded}
+          </>
+        }
+        after={
+          <Card>
+            <CardHeader>
+              <h2 className="text-lg font-semibold leading-none">Histórico completo</h2>
+            </CardHeader>
+            <CardContent>
+              <ol className="divide-y text-sm">
+                {d.events.map((e, i) => (
+                  <li
+                    key={i}
+                    className="flex flex-col gap-x-4 py-2 first:pt-0 last:pb-0 sm:flex-row"
+                  >
+                    <span className="shrink-0 tabular-nums text-muted-foreground sm:w-36">
+                      {formatInstantTimeBR(e.createdAt)}
+                    </span>
+                    <span>{describeEvent(e)}</span>
+                  </li>
+                ))}
+              </ol>
+            </CardContent>
+          </Card>
+        }
       />
+      {!desktop && triage && <MobileActionBar>{triage}</MobileActionBar>}
+      {!desktop && c.status === 'FORWARDED' && (
+        <MobileActionBar>
+          <Button className="w-full" onClick={() => scrollToSection('acoes')}>
+            Prazo, resposta e conclusão
+          </Button>
+        </MobileActionBar>
+      )}
     </Page>
   );
 }

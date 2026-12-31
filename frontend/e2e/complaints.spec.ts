@@ -142,7 +142,9 @@ test.describe('Reclamações', () => {
     await page.goto('/admin/reclamacoes/c1');
     await page.getByLabel('Prazo informado pela síndica').fill('2026-11-30');
     await page.getByRole('button', { name: 'Salvar prazo' }).click();
-    await expect(page.getByText('Prazo atual: 30/11/2026')).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Andamento' }).getByText('30/11/2026', { exact: true })
+    ).toBeVisible();
 
     mock.get(/\/complaints\/board$/, {
       content: [{ ...forwarded, dueDate: '2026-11-30' }],
@@ -185,6 +187,51 @@ test.describe('Reclamações', () => {
     expect(await noSideScroll()).toBe(true);
     await page.getByRole('link', { name: 'Enviar para a síndica' }).click();
     await expect(page).toHaveURL(/\/admin\/reclamacoes\/encaminhar$/);
+  });
+
+  test('datas do andamento: tabela no computador, cards no celular', async ({ page, mock }) => {
+    const mine = {
+      ...COMPLAINT,
+      status: 'FORWARDED',
+      editable: false,
+      mine: true,
+      dueDate: '2099-02-10',
+      progress: {
+        reopenedAt: null,
+        receivedAt: '2026-10-18T12:00:00Z',
+        acceptedAt: '2026-10-19T12:00:00Z',
+        forwardedAt: '2026-10-21T01:30:00Z',
+        closedAt: null,
+      },
+    };
+    mock.get(/\/complaints\/mine$/, [mine]);
+    mock.get('/complaints/c1', mine);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/reclamacoes?aba=minhas');
+    const row = page.getByRole('table', { name: 'Minhas reclamações' }).getByRole('row').nth(1);
+    await expect(row).toContainText('17/10/2026');
+    await expect(row).toContainText('Enviada para a síndica');
+    await expect(row).toContainText('10/02/2099');
+
+    await page.setViewportSize({ width: 360, height: 780 });
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.getByRole('link', { name: /#123/ }).click();
+    const steps = page.getByRole('list', { name: 'Andamento' }).getByRole('listitem');
+    await expect(steps).toHaveText([
+      /Enviada.*17\/10\/2026/,
+      /Recebida pela gestão.*18\/10\/2026/,
+      /Aceita pela gestão.*19\/10\/2026/,
+      /Enviada para a síndica.*20\/10\/2026 às 22:30/,
+      /Prazo de conclusão.*10\/02\/2099/,
+      /Conclusão.*Pendente/,
+    ]);
+    // Voltar leva à aba de onde a pessoa saiu.
+    await page.getByRole('link', { name: 'Voltar' }).click();
+    await expect(page.getByRole('tab', { name: 'Minhas reclamações' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
   });
 
   test('endereço antigo /chamados redireciona para /reclamacoes', async ({ page, mock }) => {

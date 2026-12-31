@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DetailLayout, Page } from '@/components/layout/Page';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { MobileActionBar, scrollToSection } from '@/components/layout/PageActions';
+import { ListSkeleton } from '@/components/list/ListStates';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDateBR, formatInstantBR } from '@/lib/date';
+import { Textarea } from '@/components/ui/textarea';
+import { useIsDesktop } from '@/lib/useIsDesktop';
 import {
   backendMessage,
   syndicComplaintPhotoPath,
@@ -19,11 +21,13 @@ import {
   type Complaint,
 } from '../api/complaintsApi';
 import { ComplaintPhotos } from '../components/ComplaintPhotos';
-import { StatusBadge } from '../components/StatusBadge';
+import { BackLink, ComplaintHeading, TimelineCard } from '../components/ComplaintDetailParts';
+import { SyndicResponse } from '../components/SyndicResponse';
 
 /** A síndica age sobre uma encaminhada: prazo, resposta, resolver ou reprovar. Sem autor. */
 export function SyndicComplaintDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const desktop = useIsDesktop();
   const [c, setC] = useState<Complaint | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,159 +58,156 @@ export function SyndicComplaintDetailPage() {
     }
   };
 
-  if (notFound) return <Page variant="detail">Reclamação não encontrada.</Page>;
-  if (!c || !id) return <Page variant="detail">Carregando…</Page>;
+  if (notFound)
+    return (
+      <Page variant="detail">
+        <BackLink to="/sindica/reclamacoes" />
+        <p>Reclamação não encontrada.</p>
+      </Page>
+    );
+  if (!c || !id)
+    return (
+      <Page variant="detail">
+        <ListSkeleton rows={2} />
+      </Page>
+    );
   const open = c.status === 'FORWARDED';
 
   return (
     <Page variant="detail">
-      <Button asChild variant="ghost" className="-ml-2 min-h-[44px] px-2">
-        <Link to="/sindica/reclamacoes">
-          <ArrowLeft aria-hidden="true" /> Voltar
-        </Link>
-      </Button>
+      <BackLink to="/sindica/reclamacoes" />
       <DetailLayout
         main={
           <Card>
-            <CardHeader className="space-y-2">
-              <span className="text-sm text-muted-foreground">#{c.code}</span>
-              <CardTitle>
-                {c.typeName} › {c.subtypeName} — {c.locationName}
-                {c.locationDetail ? ` (${c.locationDetail})` : ''}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+            <ComplaintHeading c={c} />
+            <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
               <p className="whitespace-pre-wrap">{c.description}</p>
               <ComplaintPhotos
                 complaintId={c.id}
                 photos={c.photos}
                 photoPath={syndicComplaintPhotoPath}
               />
-              <p className="text-sm text-muted-foreground">
-                Encaminhada em {formatInstantBR(c.forwardedAt)}
-              </p>
-              {c.dueDate && <p className="font-medium">Prazo: {formatDateBR(c.dueDate)}</p>}
+              {!open && <SyndicResponse c={c} />}
               {c.disapprovalReason && (
-                <p className="text-rose-800">Motivo da reprovação: {c.disapprovalReason}</p>
+                <p className="text-rose-800 dark:text-rose-300">
+                  Motivo da reprovação: {c.disapprovalReason}
+                </p>
               )}
               {c.resolutionNote && <p>Resolução: {c.resolutionNote}</p>}
             </CardContent>
           </Card>
         }
         aside={
-          <Card>
-            <CardHeader>
-              <StatusBadge status={c.status} />
-            </CardHeader>
+          <>
+            <TimelineCard c={c} />
             {open && (
-              <CardContent className="grid gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="syn-due">Prazo para resolver</Label>
-                  <Input
-                    id="syn-due"
-                    type="date"
-                    value={dueDate || c.dueDate || ''}
-                    onChange={(e) => setDueDate(e.target.value)}
-                  />
-                  <Button
-                    className="min-h-[44px]"
-                    disabled={busy || !dueDate}
-                    onClick={() =>
-                      run(
-                        () => syndicSetDueDate(id, dueDate),
-                        'Prazo salvo. O morador será avisado.'
-                      )
-                    }
-                  >
-                    Aceitar com este prazo
-                  </Button>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="syn-response">Resposta (visível aos moradores)</Label>
-                  <textarea
-                    id="syn-response"
-                    rows={4}
-                    maxLength={2000}
-                    value={response ?? c.syndicResponse ?? ''}
-                    onChange={(e) => setResponse(e.target.value)}
-                    className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  />
-                  <Button
-                    variant="outline"
-                    className="min-h-[44px]"
-                    disabled={busy || response === null}
-                    onClick={async () => {
-                      const ok = await run(
-                        () => syndicRespond(id, (response ?? '').trim()),
-                        'Resposta salva.'
-                      );
-                      if (ok) setResponse(null);
-                    }}
-                  >
-                    Salvar resposta
-                  </Button>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="syn-note">Observação da solução (opcional)</Label>
-                  <Input
-                    id="syn-note"
-                    maxLength={500}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                  />
-                  <Button
-                    className="min-h-[44px]"
-                    disabled={busy}
-                    onClick={() =>
-                      run(() => syndicResolve(id, note.trim()), 'Marcada como resolvida.')
-                    }
-                  >
-                    Marcar como resolvida
-                  </Button>
-                </div>
-                {!disapproving ? (
-                  <Button
-                    variant="destructive"
-                    className="min-h-[44px]"
-                    onClick={() => setDisapproving(true)}
-                  >
-                    Reprovar
-                  </Button>
-                ) : (
-                  <div className="space-y-2 rounded-md border p-3">
-                    <Label htmlFor="syn-reason">Motivo da reprovação</Label>
+              <Card id="acoes" className="scroll-mt-4">
+                <CardHeader>
+                  <h2 className="text-lg font-semibold leading-none">Sua decisão</h2>
+                </CardHeader>
+                <CardContent className="grid gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="syn-due">Prazo para resolver</Label>
                     <Input
-                      id="syn-reason"
-                      maxLength={500}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
+                      id="syn-due"
+                      type="date"
+                      value={dueDate || c.dueDate || ''}
+                      onChange={(e) => setDueDate(e.target.value)}
                     />
-                    <div className="flex gap-2">
-                      <Button
-                        variant="destructive"
-                        className="min-h-[44px]"
-                        disabled={busy || !reason.trim()}
-                        onClick={() =>
-                          run(() => syndicDisapprove(id, reason.trim()), 'Reclamação reprovada.')
-                        }
-                      >
-                        Confirmar reprovação
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="min-h-[44px]"
-                        onClick={() => setDisapproving(false)}
-                      >
-                        Voltar
-                      </Button>
-                    </div>
+                    <Button
+                      disabled={busy || !dueDate}
+                      onClick={() =>
+                        run(
+                          () => syndicSetDueDate(id, dueDate),
+                          'Prazo salvo. O morador será avisado.'
+                        )
+                      }
+                    >
+                      Aceitar com este prazo
+                    </Button>
                   </div>
-                )}
-              </CardContent>
+                  <div className="space-y-2">
+                    <Label htmlFor="syn-response">Resposta (visível aos moradores)</Label>
+                    <Textarea
+                      id="syn-response"
+                      rows={4}
+                      maxLength={2000}
+                      value={response ?? c.syndicResponse ?? ''}
+                      onChange={(e) => setResponse(e.target.value)}
+                    />
+                    <Button
+                      variant="outline"
+                      disabled={busy || response === null}
+                      onClick={async () => {
+                        const ok = await run(
+                          () => syndicRespond(id, (response ?? '').trim()),
+                          'Resposta salva.'
+                        );
+                        if (ok) setResponse(null);
+                      }}
+                    >
+                      Salvar resposta
+                    </Button>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="syn-note">Observação da solução (opcional)</Label>
+                    <Input
+                      id="syn-note"
+                      maxLength={500}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                    />
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        run(() => syndicResolve(id, note.trim()), 'Marcada como resolvida.')
+                      }
+                    >
+                      Marcar como resolvida
+                    </Button>
+                  </div>
+                  {!disapproving ? (
+                    <Button variant="destructive" onClick={() => setDisapproving(true)}>
+                      Reprovar
+                    </Button>
+                  ) : (
+                    <div className="space-y-2 rounded-md border p-3">
+                      <Label htmlFor="syn-reason">Motivo da reprovação</Label>
+                      <Input
+                        id="syn-reason"
+                        maxLength={500}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          variant="destructive"
+                          disabled={busy || !reason.trim()}
+                          onClick={() =>
+                            run(() => syndicDisapprove(id, reason.trim()), 'Reclamação reprovada.')
+                          }
+                        >
+                          Confirmar reprovação
+                        </Button>
+                        <Button variant="outline" onClick={() => setDisapproving(false)}>
+                          Voltar
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             )}
-          </Card>
+          </>
         }
       />
+      {!desktop && open && (
+        <MobileActionBar>
+          <Button className="w-full" onClick={() => scrollToSection('acoes')}>
+            Definir prazo, responder ou concluir
+          </Button>
+        </MobileActionBar>
+      )}
     </Page>
   );
 }

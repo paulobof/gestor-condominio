@@ -77,8 +77,8 @@ describe('telas da síndica', () => {
         <SyndicComplaintsPage />
       </MemoryRouter>
     );
-    expect(await screen.findByText(/#12 Manutenção › Pintura — Torre 2/)).toBeInTheDocument();
-    expect(screen.getByText(/sem prazo/)).toBeInTheDocument();
+    expect(await screen.findByText('Manutenção › Pintura')).toBeInTheDocument();
+    expect(screen.getByText('Prazo: A síndica ainda não definiu')).toBeInTheDocument();
   });
 
   it('aceita com prazo e marca como resolvida', async () => {

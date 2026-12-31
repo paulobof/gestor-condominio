@@ -13,7 +13,7 @@ export function ComplaintPhotos({
 }) {
   if (photos.length === 0) return null;
   return (
-    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <ul className="grid grid-cols-3 gap-2">
       {photos.map((p, i) => (
         <li key={p.id} className="aspect-square overflow-hidden rounded-md border bg-muted">
           <RemotePhoto path={photoPath(complaintId, p.id)} alt={`Foto ${i + 1} da reclamação`} />

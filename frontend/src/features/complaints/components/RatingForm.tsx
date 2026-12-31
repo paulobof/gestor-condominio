@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { backendMessage, rateComplaint, type Complaint } from '../api/complaintsApi';
 
 /** Avaliação da solução pelo autor (nota 1-5 + comentário), editável. */
@@ -36,7 +37,7 @@ export function RatingForm({ c, onSaved }: { c: Complaint; onSaved: (c: Complain
             aria-pressed={score === n}
             onClick={() => setScore(n)}
             className={`min-h-[44px] min-w-[44px] rounded-md text-xl ${
-              n <= score ? 'text-amber-500' : 'text-muted-foreground'
+              n <= score ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'
             }`}
           >
             ★
@@ -44,15 +45,14 @@ export function RatingForm({ c, onSaved }: { c: Complaint; onSaved: (c: Complain
         ))}
       </div>
       <Label htmlFor="rating-comment">Comentário (opcional)</Label>
-      <textarea
+      <Textarea
         id="rating-comment"
         maxLength={500}
         rows={2}
         value={comment}
         onChange={(e) => setComment(e.target.value)}
-        className="w-full rounded-md border p-2 text-sm"
       />
-      <Button className="min-h-[44px]" disabled={busy || score < 1} onClick={save}>
+      <Button disabled={busy || score < 1} onClick={save}>
         Salvar avaliação
       </Button>
     </section>

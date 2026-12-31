@@ -4,7 +4,6 @@ import br.com.condominio.feature.recommendation.dto.*;
 import br.com.condominio.shared.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -100,12 +99,9 @@ public class RecommendationController {
     return ResponseEntity.noContent().build();
   }
 
-  @GetMapping("/{id}/photos/{photoId}/url")
-  public ResponseEntity<Map<String, Object>> photoUrl(
-      @PathVariable UUID id, @PathVariable UUID photoId) {
-    return ResponseEntity.ok()
-        .header("Referrer-Policy", "no-referrer")
-        .body(Map.of("url", service.photoUrl(id, photoId)));
+  @GetMapping("/{id}/photos/{photoId}/file")
+  public ResponseEntity<byte[]> photo(@PathVariable UUID id, @PathVariable UUID photoId) {
+    return service.photo(id, photoId).toResponse();
   }
 
   // ---- Avaliações (like/dislike + nota + comentário) -------------------------------

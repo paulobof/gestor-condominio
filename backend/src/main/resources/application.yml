@@ -120,7 +120,6 @@ app:
       bucket-recommendations: ${MINIO_BUCKET_RECOMMENDATIONS:recommendations}
       bucket-documents: ${MINIO_BUCKET_DOCUMENTS:documents}
       bucket-complaints: ${MINIO_BUCKET_COMPLAINTS:complaints}
-      presigned-ttl-photos-seconds: ${MINIO_PRESIGNED_TTL_PHOTOS_SECONDS:600}
   whatsapp:
     base-url: ${APP_WHATSAPP_BASE_URL:http://localhost:9999}
     api-key: ${APP_WHATSAPP_API_KEY:dev-placeholder}

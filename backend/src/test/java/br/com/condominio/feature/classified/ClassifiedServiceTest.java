@@ -17,6 +17,7 @@ import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
 import br.com.condominio.storage.MinioProperties;
+import br.com.condominio.storage.StoredPhoto;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -281,15 +282,15 @@ class ClassifiedServiceTest {
   }
 
   @Test
-  void photoUrl_returnsPresigned() {
+  void photo_returnsContent() {
     UUID id = UUID.randomUUID();
     UUID photoId = UUID.randomUUID();
     when(repo.findById(id)).thenReturn(Optional.of(persisted(id, author, ClassifiedStatus.ACTIVE)));
     ClassifiedPhoto p = ClassifiedPhoto.create(id, "obj-key-1", "image/jpeg", 0);
     ReflectionTestUtils.setField(p, "id", photoId);
     when(photoRepo.findByIdAndClassifiedId(photoId, id)).thenReturn(Optional.of(p));
-    when(storage.presignedGetUrl(eq(props.getBucketClassifieds()), eq("obj-key-1"), any()))
-        .thenReturn("https://minio/obj-key-1?sig");
-    assertThat(service.photoUrl(id, photoId)).startsWith("https://minio/");
+    byte[] bytes = {1, 2, 3};
+    when(storage.getObject(props.getBucketClassifieds(), "obj-key-1")).thenReturn(bytes);
+    assertThat(service.photo(id, photoId)).isEqualTo(new StoredPhoto(bytes, "image/jpeg"));
   }
 }

@@ -79,7 +79,6 @@ export async function deleteClassifiedPhoto(id: string, photoId: string) {
   await api.delete(`/classifieds/${id}/photos/${photoId}`);
 }
 
-export async function getClassifiedPhotoUrl(id: string, photoId: string) {
-  const r = await api.get(`/classifieds/${id}/photos/${photoId}/url`);
-  return (r.data as { url: string }).url;
-}
+/** Bytes da foto, servidos pela própria API (exibir com `RemotePhoto`). */
+export const classifiedPhotoPath = (id: string, photoId: string) =>
+  `/classifieds/${id}/photos/${photoId}/file`;

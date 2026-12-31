@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import imageCompression from 'browser-image-compression';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { Page } from '@/components/layout/Page';
+import { PhotoView } from '@/components/photos/PhotoView';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  classifiedPhotoPath,
   createClassified,
   deleteClassifiedPhoto,
   getClassified,
-  getClassifiedPhotoUrl,
   updateClassified,
   uploadClassifiedPhoto,
   type Classified,
@@ -44,7 +46,6 @@ export function ClassifiedFormPage() {
   const [contactPhone, setContactPhone] = useState('');
   const [status, setStatus] = useState<ClassifiedStatus>('ACTIVE');
   const [photos, setPhotos] = useState<ClassifiedPhoto[]>([]);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   // Fotos selecionadas na criação (sem id ainda): enviadas após criar o anúncio.
   const [pending, setPending] = useState<{ file: File; url: string }[]>([]);
 
@@ -61,26 +62,14 @@ export function ClassifiedFormPage() {
     setPhotos(c.photos);
   };
 
-  const loadPhotoUrls = useCallback((classifiedId: string, list: ClassifiedPhoto[]) => {
-    list.forEach((photo) => {
-      getClassifiedPhotoUrl(classifiedId, photo.id)
-        .then((url) => setPhotoUrls((prev) => ({ ...prev, [photo.id]: url })))
-        .catch(() => {
-          /* ignore individual photo url failures */
-        });
-    });
-  }, []);
-
   useEffect(() => {
     if (!id) return;
     let active = true;
     setLoading(true);
-    setPhotoUrls({}); // estado limpo ao carregar o anúncio em edição
     getClassified(id)
       .then((c) => {
         if (!active) return;
         applyClassified(c);
-        loadPhotoUrls(id, c.photos);
       })
       .catch(() => {
         if (active) toast.error('Erro ao carregar o anúncio.');
@@ -91,7 +80,7 @@ export function ClassifiedFormPage() {
     return () => {
       active = false;
     };
-  }, [id, loadPhotoUrls]);
+  }, [id]);
 
   const parsedPrice = (): number | null => {
     const trimmed = price.trim().replace(',', '.');
@@ -147,7 +136,6 @@ export function ClassifiedFormPage() {
       }
       const photo = await uploadClassifiedPhoto(id, toSend);
       setPhotos((prev) => [...prev, photo]);
-      loadPhotoUrls(id, [photo]);
       toast.success('Foto adicionada.');
     } catch (err) {
       toast.error(backendMessage(err, 'Erro ao enviar a foto.'));
@@ -213,11 +201,6 @@ export function ClassifiedFormPage() {
     try {
       await deleteClassifiedPhoto(id, photoId);
       setPhotos((prev) => prev.filter((p) => p.id !== photoId));
-      setPhotoUrls((prev) => {
-        const next = { ...prev };
-        delete next[photoId];
-        return next;
-      });
       toast.success('Foto removida.');
     } catch (err) {
       toast.error(backendMessage(err, 'Erro ao remover a foto.'));
@@ -343,23 +326,12 @@ export function ClassifiedFormPage() {
             )}
           </div>
 
-          {isEdit && photos.length > 0 && (
+          {id && photos.length > 0 && (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {photos.map((photo) => (
                 <li key={photo.id} className="space-y-2">
-                  <div className="overflow-hidden rounded-lg border bg-muted">
-                    {photoUrls[photo.id] ? (
-                      <img
-                        src={photoUrls[photo.id]}
-                        alt="Foto do anúncio"
-                        className="aspect-square w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex aspect-square w-full items-center justify-center text-sm text-muted-foreground">
-                        Carregando…
-                      </div>
-                    )}
+                  <div className="aspect-square overflow-hidden rounded-lg border bg-muted">
+                    <RemotePhoto path={classifiedPhotoPath(id, photo.id)} alt="Foto do anúncio" />
                   </div>
                   <Button
                     type="button"
@@ -379,12 +351,8 @@ export function ClassifiedFormPage() {
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {pending.map((p, idx) => (
                 <li key={p.url} className="space-y-2">
-                  <div className="overflow-hidden rounded-lg border bg-muted">
-                    <img
-                      src={p.url}
-                      alt="Pré-visualização da foto"
-                      className="aspect-square w-full object-cover"
-                    />
+                  <div className="aspect-square overflow-hidden rounded-lg border bg-muted">
+                    <PhotoView url={p.url} alt="Pré-visualização da foto" />
                   </div>
                   <Button
                     type="button"

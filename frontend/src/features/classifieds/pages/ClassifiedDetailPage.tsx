@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { Button } from '@/components/ui/button';
 import { DetailLayout, Page } from '@/components/layout/Page';
 import { useAuth } from '@/features/auth/useAuth';
 import {
+  classifiedPhotoPath,
   deleteClassified,
   getClassified,
-  getClassifiedPhotoUrl,
   type Classified,
   type ClassifiedStatus,
 } from '../api/classifiedsApi';
@@ -25,7 +26,6 @@ export function ClassifiedDetailPage() {
   const { user } = useAuth();
   const [c, setC] = useState<Classified | null>(null);
   const [loading, setLoading] = useState(true);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
@@ -44,24 +44,6 @@ export function ClassifiedDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    if (!id || !c) return;
-    let active = true;
-    setPhotoUrls({}); // reseta ao trocar de anúncio: evita URLs antigas/rotacionadas e crescimento ilimitado
-    c.photos.forEach((photo) => {
-      getClassifiedPhotoUrl(id, photo.id)
-        .then((url) => {
-          if (active) setPhotoUrls((prev) => ({ ...prev, [photo.id]: url }));
-        })
-        .catch(() => {
-          /* ignore individual photo url failures */
-        });
-    });
-    return () => {
-      active = false;
-    };
-  }, [id, c]);
 
   const isOwnerOrMod =
     !!user &&
@@ -109,19 +91,14 @@ export function ClassifiedDetailPage() {
             {c.photos.length > 0 && (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {c.photos.map((photo) => (
-                  <li key={photo.id} className="overflow-hidden rounded-lg border bg-muted">
-                    {photoUrls[photo.id] ? (
-                      <img
-                        src={photoUrls[photo.id]}
-                        alt={`Foto do anúncio ${c.title}`}
-                        className="aspect-square w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex aspect-square w-full items-center justify-center text-sm text-muted-foreground">
-                        Carregando…
-                      </div>
-                    )}
+                  <li
+                    key={photo.id}
+                    className="aspect-square overflow-hidden rounded-lg border bg-muted"
+                  >
+                    <RemotePhoto
+                      path={classifiedPhotoPath(c.id, photo.id)}
+                      alt={`Foto do anúncio ${c.title}`}
+                    />
                   </li>
                 ))}
               </ul>

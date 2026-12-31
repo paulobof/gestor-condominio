@@ -13,7 +13,7 @@ import {
   deleteClassified,
   uploadClassifiedPhoto,
   deleteClassifiedPhoto,
-  getClassifiedPhotoUrl,
+  classifiedPhotoPath,
 } from './classifiedsApi';
 
 const get = vi.mocked(api.get);
@@ -92,10 +92,7 @@ describe('classifiedsApi — contrato com o backend', () => {
     expect(del).toHaveBeenCalledWith('/classifieds/c1/photos/p1');
   });
 
-  it('getClassifiedPhotoUrl extrai a url da resposta', async () => {
-    get.mockResolvedValue({ data: { url: 'https://minio/signed' } });
-    const url = await getClassifiedPhotoUrl('c1', 'p1');
-    expect(get).toHaveBeenCalledWith('/classifieds/c1/photos/p1/url');
-    expect(url).toBe('https://minio/signed');
+  it('classifiedPhotoPath aponta para os bytes na API', () => {
+    expect(classifiedPhotoPath('c1', 'p1')).toBe('/classifieds/c1/photos/p1/file');
   });
 });

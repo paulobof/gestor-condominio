@@ -1,31 +1,8 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { formatDateBR } from '@/lib/date';
-import { getComplaintPhotoUrl, type Complaint } from '../api/complaintsApi';
+import { complaintPhotoPath, type Complaint } from '../api/complaintsApi';
 import { StatusBadge } from './StatusBadge';
-
-/** URL assinada da primeira foto (menor `ordering`); falha é ignorada — o card segue sem imagem. */
-function useFirstPhotoUrl(c: Complaint, enabled: boolean) {
-  const first = enabled ? [...c.photos].sort((a, b) => a.ordering - b.ordering)[0] : undefined;
-  const photoId = first?.id;
-  const [url, setUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    setUrl(null);
-    if (!photoId) return;
-    let active = true;
-    getComplaintPhotoUrl(c.id, photoId)
-      .then((u) => active && setUrl(u))
-      .catch(() => {
-        /* sem miniatura */
-      });
-    return () => {
-      active = false;
-    };
-  }, [c.id, photoId]);
-
-  return url;
-}
 
 export function ComplaintCard({
   c,
@@ -36,7 +13,9 @@ export function ComplaintCard({
   to: string;
   showThumbnail?: boolean;
 }) {
-  const thumb = useFirstPhotoUrl(c, showThumbnail);
+  const thumb = showThumbnail
+    ? [...c.photos].sort((a, b) => a.ordering - b.ordering)[0]
+    : undefined;
   return (
     <li>
       <Link
@@ -68,16 +47,13 @@ export function ComplaintCard({
           )}
         </div>
         {thumb && (
-          <img
-            src={thumb}
-            alt={c.code != null ? `Foto da reclamação #${c.code}` : 'Foto da reclamação'}
-            loading="lazy"
-            decoding="async"
-            width={64}
-            height={64}
-            referrerPolicy="no-referrer"
-            className="h-16 w-16 shrink-0 self-start rounded-md border bg-muted object-cover"
-          />
+          <div className="h-16 w-16 shrink-0 self-start overflow-hidden rounded-md border bg-muted">
+            <RemotePhoto
+              path={complaintPhotoPath(c.id, thumb.id)}
+              alt={c.code != null ? `Foto da reclamação #${c.code}` : 'Foto da reclamação'}
+              zoomable={false}
+            />
+          </div>
         )}
       </Link>
     </li>

@@ -6,6 +6,10 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const PORT = Number(process.env.E2E_PORT ?? 5173);
 const BASE_URL = `http://localhost:${PORT}`;
+// Build de produção servido com a CSP do nginx.conf: pega o que só quebra em prod (*.csp.spec.ts).
+const CSP_PORT = Number(process.env.E2E_CSP_PORT ?? 4173);
+const CSP_URL = `http://localhost:${CSP_PORT}`;
+const CSP_SPECS = /\.csp\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -22,11 +26,32 @@ export default defineConfig({
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: {
-    command: `npm run dev -- --port ${PORT} --strictPort`,
-    url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  projects: [
+    { name: 'chromium', testIgnore: CSP_SPECS, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'csp-desktop',
+      testMatch: CSP_SPECS,
+      use: { ...devices['Desktop Chrome'], baseURL: CSP_URL, serviceWorkers: 'block' },
+    },
+    {
+      name: 'csp-mobile',
+      testMatch: CSP_SPECS,
+      use: { ...devices['Pixel 7'], baseURL: CSP_URL, serviceWorkers: 'block' },
+    },
+  ],
+  webServer: [
+    {
+      command: `npm run dev -- --port ${PORT} --strictPort`,
+      url: BASE_URL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      // Nunca reaproveita: um servidor antigo serviria um build velho.
+      command: `npm run build && npm run preview -- --port ${CSP_PORT} --strictPort`,
+      url: CSP_URL,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
 });

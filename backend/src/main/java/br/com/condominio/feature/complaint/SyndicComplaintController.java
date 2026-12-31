@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +20,7 @@ public class SyndicComplaintController {
   private static final String CAN = "hasAuthority('COMPLAINT_RESPOND')";
 
   private final SyndicComplaintService service;
+  private final ComplaintPhotoService photos;
 
   @GetMapping
   @PreAuthorize(CAN)
@@ -31,6 +33,12 @@ public class SyndicComplaintController {
   @PreAuthorize(CAN)
   public ComplaintView detail(@PathVariable UUID id) {
     return service.detail(id);
+  }
+
+  @GetMapping("/{id}/photos/{photoId}/file")
+  @PreAuthorize(CAN)
+  public ResponseEntity<byte[]> photo(@PathVariable UUID id, @PathVariable UUID photoId) {
+    return photos.photoForSyndic(id, photoId).toResponse();
   }
 
   @PutMapping("/{id}/due-date")

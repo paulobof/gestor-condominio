@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { DetailLayout, Page } from '@/components/layout/Page';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/useAuth';
 import { useLoginPrompt } from '@/features/auth/useLoginPrompt';
@@ -21,10 +22,10 @@ import {
   deleteRecommendation,
   deleteReview,
   getRecommendation,
-  getRecommendationPhotoUrl,
   hideRecommendation,
   hideReview,
   listReviews,
+  recommendationPhotoPath,
   updateReview,
   type Recommendation,
   type Review,
@@ -61,7 +62,6 @@ export function RecommendationDetailPage() {
   const { promptLogin } = useLoginPrompt();
   const [rec, setRec] = useState<Recommendation | null>(null);
   const [loading, setLoading] = useState(true);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
   const [hiding, setHiding] = useState(false);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -85,24 +85,6 @@ export function RecommendationDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
-
-  useEffect(() => {
-    if (!id || !rec) return;
-    let active = true;
-    setPhotoUrls({}); // reseta ao trocar de indicação: evita URLs antigas e crescimento ilimitado
-    rec.photos.forEach((photo) => {
-      getRecommendationPhotoUrl(id, photo.id)
-        .then((url) => {
-          if (active) setPhotoUrls((prev) => ({ ...prev, [photo.id]: url }));
-        })
-        .catch(() => {
-          /* ignore individual photo url failures */
-        });
-    });
-    return () => {
-      active = false;
-    };
-  }, [id, rec]);
 
   const canManage =
     !!user &&
@@ -256,19 +238,14 @@ export function RecommendationDetailPage() {
           rec.photos.length > 0 && (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {rec.photos.map((photo) => (
-                <li key={photo.id} className="overflow-hidden rounded-lg border bg-muted">
-                  {photoUrls[photo.id] ? (
-                    <img
-                      src={photoUrls[photo.id]}
-                      alt={`Foto da indicação ${rec.serviceName}`}
-                      className="aspect-square w-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="flex aspect-square w-full items-center justify-center text-sm text-muted-foreground">
-                      Carregando…
-                    </div>
-                  )}
+                <li
+                  key={photo.id}
+                  className="aspect-square overflow-hidden rounded-lg border bg-muted"
+                >
+                  <RemotePhoto
+                    path={recommendationPhotoPath(rec.id, photo.id)}
+                    alt={`Foto da indicação ${rec.serviceName}`}
+                  />
                 </li>
               ))}
             </ul>

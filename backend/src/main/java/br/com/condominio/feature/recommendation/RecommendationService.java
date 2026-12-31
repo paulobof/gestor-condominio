@@ -11,10 +11,10 @@ import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
 import br.com.condominio.storage.MinioProperties;
+import br.com.condominio.storage.StoredPhoto;
 import jakarta.transaction.Transactional;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -214,16 +214,14 @@ public class RecommendationService {
     photoRepo.delete(p);
   }
 
-  public String photoUrl(UUID id, UUID photoId) {
+  public StoredPhoto photo(UUID id, UUID photoId) {
     load(id);
     RecommendationPhoto p =
         photoRepo
             .findByIdAndRecommendationId(photoId, id)
             .orElseThrow(() -> new RecommendationException("NOT_FOUND", "Foto não encontrada."));
-    return storage.presignedGetUrl(
-        props.getBucketRecommendations(),
-        p.getObjectKey(),
-        Duration.ofSeconds(props.getPresignedTtlPhotosSeconds()));
+    return new StoredPhoto(
+        storage.getObject(props.getBucketRecommendations(), p.getObjectKey()), p.getContentType());
   }
 
   private void applyTags(Recommendation r, List<String> slugs) {

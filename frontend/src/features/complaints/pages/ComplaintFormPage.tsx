@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import imageCompression from 'browser-image-compression';
 import { ArrowLeft, Trash2 } from 'lucide-react';
+import { PhotoView } from '@/components/photos/PhotoView';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { Button } from '@/components/ui/button';
 import { Page } from '@/components/layout/Page';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,11 +12,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   backendMessage,
+  complaintPhotoPath,
   createComplaint,
   deleteComplaintPhoto,
   getCatalog,
   getComplaint,
-  getComplaintPhotoUrl,
   updateComplaint,
   uploadComplaintPhoto,
   type Catalog,
@@ -53,7 +55,6 @@ export function ComplaintFormPage() {
   const [locationDetail, setLocationDetail] = useState('');
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<ComplaintPhoto[]>([]);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<{ file: File; url: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -80,11 +81,6 @@ export function ComplaintFormPage() {
         setLocationDetail(c.locationDetail ?? '');
         setDescription(c.description);
         setPhotos(c.photos);
-        c.photos.forEach((p) =>
-          getComplaintPhotoUrl(id, p.id)
-            .then((url) => setPhotoUrls((prev) => ({ ...prev, [p.id]: url })))
-            .catch(() => {})
-        );
       })
       .catch(() => toast.error('Erro ao carregar a reclamação.'));
   }, [id]);
@@ -111,9 +107,6 @@ export function ComplaintFormPage() {
     try {
       const photo = await uploadComplaintPhoto(id, file);
       setPhotos((prev) => [...prev, photo]);
-      getComplaintPhotoUrl(id, photo.id)
-        .then((url) => setPhotoUrls((prev) => ({ ...prev, [photo.id]: url })))
-        .catch(() => {});
     } catch (err) {
       toast.error(backendMessage(err, 'Erro ao enviar a foto.'));
     } finally {
@@ -297,23 +290,23 @@ export function ComplaintFormPage() {
           )}
           {uploading && <p className="text-sm text-muted-foreground">Enviando…</p>}
           <ul className="grid grid-cols-3 gap-2">
-            {(isEdit
+            {(id
               ? photos.map((p) => ({
                   key: p.id,
-                  url: photoUrls[p.id],
+                  image: (alt: string) => (
+                    <RemotePhoto path={complaintPhotoPath(id, p.id)} alt={alt} />
+                  ),
                   onRemove: () => removePhoto(p.id),
                 }))
               : pending.map((p, i) => ({
                   key: p.url + i,
-                  url: p.url,
+                  image: (alt: string) => <PhotoView url={p.url} alt={alt} />,
                   onRemove: () => removePending(i),
                 }))
             ).map((p, i) => (
               <li key={p.key} className="space-y-1">
                 <div className="aspect-square overflow-hidden rounded-md border bg-muted">
-                  {p.url && (
-                    <img src={p.url} alt={`Foto ${i + 1}`} className="h-full w-full object-cover" />
-                  )}
+                  {p.image(`Foto ${i + 1}`)}
                 </div>
                 <Button
                   type="button"

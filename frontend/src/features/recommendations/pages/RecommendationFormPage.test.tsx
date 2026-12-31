@@ -13,10 +13,10 @@ vi.mock('browser-image-compression', () => ({
   default: vi.fn((file: File) => Promise.resolve(file)),
 }));
 vi.mock('../api/recommendationsApi', () => ({
+  recommendationPhotoPath: vi.fn(),
   createRecommendation: vi.fn(),
   updateRecommendation: vi.fn(),
   getRecommendation: vi.fn(),
-  getRecommendationPhotoUrl: vi.fn(),
   uploadRecommendationPhoto: vi.fn(),
   deleteRecommendationPhoto: vi.fn(),
 }));

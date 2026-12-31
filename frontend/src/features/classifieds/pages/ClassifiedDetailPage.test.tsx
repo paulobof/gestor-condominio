@@ -11,8 +11,8 @@ vi.mock('react-router-dom', async (orig) => {
 });
 vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/classifiedsApi', () => ({
+  classifiedPhotoPath: vi.fn(),
   getClassified: vi.fn(),
-  getClassifiedPhotoUrl: vi.fn(),
   deleteClassified: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));

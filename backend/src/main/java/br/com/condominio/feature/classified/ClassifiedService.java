@@ -11,10 +11,10 @@ import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
 import br.com.condominio.storage.MinioProperties;
+import br.com.condominio.storage.StoredPhoto;
 import jakarta.transaction.Transactional;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -143,16 +143,14 @@ public class ClassifiedService {
     photoRepo.delete(p);
   }
 
-  public String photoUrl(UUID id, UUID photoId) {
+  public StoredPhoto photo(UUID id, UUID photoId) {
     load(id);
     ClassifiedPhoto p =
         photoRepo
             .findByIdAndClassifiedId(photoId, id)
             .orElseThrow(() -> new ClassifiedException("NOT_FOUND", "Foto não encontrada."));
-    return storage.presignedGetUrl(
-        props.getBucketClassifieds(),
-        p.getObjectKey(),
-        Duration.ofSeconds(props.getPresignedTtlPhotosSeconds()));
+    return new StoredPhoto(
+        storage.getObject(props.getBucketClassifieds(), p.getObjectKey()), p.getContentType());
   }
 
   private void applyStatus(Classified c, ClassifiedStatus target) {

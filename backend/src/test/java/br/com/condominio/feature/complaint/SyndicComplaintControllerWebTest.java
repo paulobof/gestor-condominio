@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
+import br.com.condominio.storage.StoredPhoto;
 import br.com.condominio.support.MockAuth;
 import java.time.LocalDate;
 import java.util.List;
@@ -32,6 +33,7 @@ class SyndicComplaintControllerWebTest {
 
   @Autowired private MockMvc mvc;
   @MockBean private SyndicComplaintService service;
+  @MockBean private ComplaintPhotoService photos;
   @MockBean private JwtService jwtService;
 
   @Test
@@ -81,5 +83,26 @@ class SyndicComplaintControllerWebTest {
     when(service.detail(CID)).thenThrow(new ComplaintException("NOT_FOUND", "x"));
     mvc.perform(get("/api/syndic/complaints/{id}", CID).with(MockAuth.user(UID, PERM)))
         .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void photo_returnsImageBytes() throws Exception {
+    UUID pid = UUID.randomUUID();
+    when(photos.photoForSyndic(CID, pid))
+        .thenReturn(new StoredPhoto(new byte[] {1, 2}, "image/jpeg"));
+    mvc.perform(
+            get("/api/syndic/complaints/{id}/photos/{pid}/file", CID, pid)
+                .with(MockAuth.user(UID, PERM)))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/jpeg"))
+        .andExpect(content().bytes(new byte[] {1, 2}));
+  }
+
+  @Test
+  void photo_withoutPermission_is403() throws Exception {
+    mvc.perform(
+            get("/api/syndic/complaints/{id}/photos/{pid}/file", CID, UUID.randomUUID())
+                .with(MockAuth.user(UID, "COMPLAINT_MANAGE")))
+        .andExpect(status().isForbidden());
   }
 }

@@ -2,6 +2,15 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+
+/** A CSP de produção (nginx.conf), para o `vite preview` servir o build com a mesma política. */
+function productionCsp(apiOrigin = ''): string {
+  const conf = readFileSync(path.resolve(__dirname, 'nginx.conf'), 'utf8');
+  const csp = /add_header Content-Security-Policy "([^"]+)"/.exec(conf)?.[1];
+  if (!csp) throw new Error('CSP não encontrada no nginx.conf');
+  return csp.replaceAll('${CSP_API_ORIGIN}', apiOrigin);
+}
 
 export default defineConfig(({ mode }) => {
   // Alvo do proxy configurável: 8080 costuma estar ocupada por outro projeto local.
@@ -43,6 +52,7 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, './src'),
       },
     },
+    preview: { headers: { 'Content-Security-Policy': productionCsp(env.CSP_API_ORIGIN) } },
     server: {
       port: Number(env.VITE_DEV_PORT ?? 5173),
       proxy: {

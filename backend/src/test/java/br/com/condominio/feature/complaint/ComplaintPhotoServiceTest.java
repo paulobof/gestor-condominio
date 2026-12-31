@@ -9,6 +9,7 @@ import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
 import br.com.condominio.storage.MinioProperties;
+import br.com.condominio.storage.StoredPhoto;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ComplaintPhotoServiceTest {
+
+  private static final byte[] BYTES = {1, 2, 3};
 
   private ComplaintRepository repo;
   private ComplaintPhotoRepository photoRepo;
@@ -165,11 +168,11 @@ class ComplaintPhotoServiceTest {
   }
 
   @Test
-  void photoUrl_strangerNotOnBoard_isNotFound() {
+  void photo_strangerNotOnBoard_isNotFound() {
     UUID photoId = UUID.randomUUID();
     assertThatThrownBy(
             () ->
-                service.photoUrl(
+                service.photo(
                     complaint.getId(), photoId, UUID.randomUUID(), UUID.randomUUID(), false))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
@@ -177,50 +180,70 @@ class ComplaintPhotoServiceTest {
   }
 
   @Test
-  void photoUrl_manager_getsPresignedUrl() {
+  void photo_manager_getsContent() {
     UUID photoId = UUID.randomUUID();
     ComplaintPhoto p = ComplaintPhoto.create(complaint.getId(), "k1", "image/jpeg", 10, 0);
     when(photoRepo.findByIdAndComplaintId(photoId, complaint.getId())).thenReturn(Optional.of(p));
-    when(storage.presignedGetUrl(eq("complaints"), eq("k1"), any())).thenReturn("http://u");
+    when(storage.getObject("complaints", "k1")).thenReturn(BYTES);
 
-    assertThat(service.photoUrl(complaint.getId(), photoId, UUID.randomUUID(), null, true))
-        .isEqualTo("http://u");
+    assertThat(service.photo(complaint.getId(), photoId, UUID.randomUUID(), null, true))
+        .isEqualTo(new StoredPhoto(BYTES, "image/jpeg"));
   }
 
   @Test
-  void photoUrl_boardComplaint_strangerWithoutUnit_isNoUnit() {
+  void photo_boardComplaint_strangerWithoutUnit_isNoUnit() {
     ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.FORWARDED);
     UUID photoId = UUID.randomUUID();
     assertThatThrownBy(
-            () -> service.photoUrl(complaint.getId(), photoId, UUID.randomUUID(), null, false))
+            () -> service.photo(complaint.getId(), photoId, UUID.randomUUID(), null, false))
         .extracting("code")
         .isEqualTo("NO_UNIT");
     verifyNoInteractions(storage);
   }
 
   @Test
-  void photoUrl_boardComplaint_strangerWithUnit_getsPresignedUrl() {
+  void photo_boardComplaint_strangerWithUnit_getsContent() {
     ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.FORWARDED);
     UUID photoId = UUID.randomUUID();
     ComplaintPhoto p = ComplaintPhoto.create(complaint.getId(), "k1", "image/jpeg", 10, 0);
     when(photoRepo.findByIdAndComplaintId(photoId, complaint.getId())).thenReturn(Optional.of(p));
-    when(storage.presignedGetUrl(eq("complaints"), eq("k1"), any())).thenReturn("http://u");
+    when(storage.getObject("complaints", "k1")).thenReturn(BYTES);
 
     assertThat(
-            service.photoUrl(
-                complaint.getId(), photoId, UUID.randomUUID(), UUID.randomUUID(), false))
-        .isEqualTo("http://u");
+            service.photo(complaint.getId(), photoId, UUID.randomUUID(), UUID.randomUUID(), false))
+        .isEqualTo(new StoredPhoto(BYTES, "image/jpeg"));
   }
 
   @Test
-  void photoUrl_typeHiddenFromBoard_strangerWithUnit_isNotFound() {
+  void photo_typeHiddenFromBoard_strangerWithUnit_isNotFound() {
     ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.FORWARDED);
     when(catalog.isShownOnBoard(complaint.getTypeId())).thenReturn(false);
     UUID photoId = UUID.randomUUID();
     assertThatThrownBy(
             () ->
-                service.photoUrl(
+                service.photo(
                     complaint.getId(), photoId, UUID.randomUUID(), UUID.randomUUID(), false))
+        .extracting("code")
+        .isEqualTo("NOT_FOUND");
+    verifyNoInteractions(storage);
+  }
+
+  @Test
+  void photoForSyndic_forwarded_getsContent_evenHiddenFromBoard() {
+    ReflectionTestUtils.setField(complaint, "status", ComplaintStatus.FORWARDED);
+    when(catalog.isShownOnBoard(complaint.getTypeId())).thenReturn(false);
+    UUID photoId = UUID.randomUUID();
+    ComplaintPhoto p = ComplaintPhoto.create(complaint.getId(), "k1", "image/jpeg", 10, 0);
+    when(photoRepo.findByIdAndComplaintId(photoId, complaint.getId())).thenReturn(Optional.of(p));
+    when(storage.getObject("complaints", "k1")).thenReturn(BYTES);
+
+    assertThat(service.photoForSyndic(complaint.getId(), photoId))
+        .isEqualTo(new StoredPhoto(BYTES, "image/jpeg"));
+  }
+
+  @Test
+  void photoForSyndic_notForwarded_isNotFound() {
+    assertThatThrownBy(() -> service.photoForSyndic(complaint.getId(), UUID.randomUUID()))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
     verifyNoInteractions(storage);

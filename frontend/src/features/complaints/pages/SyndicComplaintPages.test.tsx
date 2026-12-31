@@ -14,7 +14,6 @@ vi.mock('../api/complaintsApi', async (orig) => {
     syndicDisapprove: vi.fn(),
     syndicRespond: vi.fn(),
     syndicResolve: vi.fn(),
-    getComplaintPhotoUrl: vi.fn(),
   };
 });
 

@@ -3,6 +3,7 @@ package br.com.condominio.feature.complaint;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -12,6 +13,7 @@ import br.com.condominio.feature.complaint.dto.ComplaintView;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
+import br.com.condominio.storage.StoredPhoto;
 import br.com.condominio.support.MockAuth;
 import java.time.Instant;
 import java.util.List;
@@ -235,13 +237,31 @@ class ComplaintControllerWebTest {
   }
 
   @Test
-  void photoUrl_setsNoReferrer() throws Exception {
+  void photo_returnsImageBytes_withoutCache() throws Exception {
     UUID pid = UUID.randomUUID();
-    when(photoService.photoUrl(CID, pid, UID, null, false)).thenReturn("http://minio/x");
-    mvc.perform(get("/api/complaints/{id}/photos/{pid}/url", CID, pid).with(MockAuth.user(UID)))
+    when(photoService.photo(CID, pid, UID, null, false))
+        .thenReturn(new StoredPhoto(new byte[] {1, 2}, "image/jpeg"));
+    mvc.perform(get("/api/complaints/{id}/photos/{pid}/file", CID, pid).with(MockAuth.user(UID)))
         .andExpect(status().isOk())
-        .andExpect(header().string("Referrer-Policy", "no-referrer"))
-        .andExpect(jsonPath("$.url").value("http://minio/x"));
+        .andExpect(content().contentType("image/jpeg"))
+        .andExpect(content().bytes(new byte[] {1, 2}))
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+  }
+
+  @Test
+  void photo_notVisible_is404() throws Exception {
+    UUID pid = UUID.randomUUID();
+    when(photoService.photo(CID, pid, UID, null, false)).thenThrow(ComplaintService.notFound());
+    mvc.perform(get("/api/complaints/{id}/photos/{pid}/file", CID, pid).with(MockAuth.user(UID)))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void photo_withoutSession_is401() throws Exception {
+    mvc.perform(get("/api/complaints/{id}/photos/{pid}/file", CID, UUID.randomUUID()))
+        .andExpect(status().isUnauthorized());
+    verifyNoInteractions(photoService);
   }
 
   @Test

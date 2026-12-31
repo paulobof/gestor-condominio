@@ -14,7 +14,7 @@ import {
   hideRecommendation,
   uploadRecommendationPhoto,
   deleteRecommendationPhoto,
-  getRecommendationPhotoUrl,
+  recommendationPhotoPath,
   listReviews,
   createReview,
   updateReview,
@@ -111,11 +111,8 @@ describe('recommendationsApi — contrato com o backend', () => {
     expect(del).toHaveBeenCalledWith('/recommendations/r1/photos/p1');
   });
 
-  it('getRecommendationPhotoUrl extrai a url da resposta', async () => {
-    get.mockResolvedValue({ data: { url: 'https://minio/signed' } });
-    const url = await getRecommendationPhotoUrl('r1', 'p1');
-    expect(get).toHaveBeenCalledWith('/recommendations/r1/photos/p1/url');
-    expect(url).toBe('https://minio/signed');
+  it('recommendationPhotoPath aponta para os bytes na API', () => {
+    expect(recommendationPhotoPath('r1', 'p1')).toBe('/recommendations/r1/photos/p1/file');
   });
 
   it('listReviews faz GET em /reviews', async () => {

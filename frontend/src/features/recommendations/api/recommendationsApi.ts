@@ -125,10 +125,9 @@ export async function deleteRecommendationPhoto(id: string, photoId: string) {
   await api.delete(`/recommendations/${id}/photos/${photoId}`);
 }
 
-export async function getRecommendationPhotoUrl(id: string, photoId: string) {
-  const r = await api.get(`/recommendations/${id}/photos/${photoId}/url`);
-  return (r.data as { url: string }).url;
-}
+/** Bytes da foto, servidos pela própria API (exibir com `RemotePhoto`). */
+export const recommendationPhotoPath = (id: string, photoId: string) =>
+  `/recommendations/${id}/photos/${photoId}/file`;
 
 // ---- Avaliações (like/dislike + nota + comentário obrigatório) ------------------------
 

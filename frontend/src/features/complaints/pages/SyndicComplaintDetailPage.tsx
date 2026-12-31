@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { formatDateBR, formatInstantBR } from '@/lib/date';
 import {
   backendMessage,
+  syndicComplaintPhotoPath,
   syndicDetail,
   syndicDisapprove,
   syndicResolve,
@@ -76,7 +77,11 @@ export function SyndicComplaintDetailPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="whitespace-pre-wrap">{c.description}</p>
-              <ComplaintPhotos complaintId={c.id} photos={c.photos} />
+              <ComplaintPhotos
+                complaintId={c.id}
+                photos={c.photos}
+                photoPath={syndicComplaintPhotoPath}
+              />
               <p className="text-sm text-muted-foreground">
                 Encaminhada em {formatInstantBR(c.forwardedAt)}
               </p>

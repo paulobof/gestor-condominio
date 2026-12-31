@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import imageCompression from 'browser-image-compression';
 import { ArrowLeft, Trash2, X } from 'lucide-react';
 import { Page } from '@/components/layout/Page';
+import { PhotoView } from '@/components/photos/PhotoView';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -13,7 +15,7 @@ import {
   createRecommendation,
   deleteRecommendationPhoto,
   getRecommendation,
-  getRecommendationPhotoUrl,
+  recommendationPhotoPath,
   updateRecommendation,
   uploadRecommendationPhoto,
   type OpeningHours,
@@ -104,7 +106,6 @@ export function RecommendationFormPage() {
 
   // fotos
   const [photos, setPhotos] = useState<RecommendationPhoto[]>([]);
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   // Fotos selecionadas na criação (sem id ainda): enviadas após criar a indicação.
   const [pending, setPending] = useState<{ file: File; url: string }[]>([]);
 
@@ -118,16 +119,6 @@ export function RecommendationFormPage() {
   // Precisa informar o UUID do morador indicado quando: marcou "é morador" e
   // (não é morador logado — ex.: admin — ou escolheu "outro morador").
   const needsResidentUuid = isResident && (!userIsResident || residentMode === 'other');
-
-  const loadPhotoUrls = useCallback((recId: string, list: RecommendationPhoto[]) => {
-    list.forEach((photo) => {
-      getRecommendationPhotoUrl(recId, photo.id)
-        .then((url) => setPhotoUrls((prev) => ({ ...prev, [photo.id]: url })))
-        .catch(() => {
-          /* ignore individual photo url failures */
-        });
-    });
-  }, []);
 
   const applyRecommendation = useCallback((rec: Recommendation) => {
     setServiceName(rec.serviceName);
@@ -160,12 +151,10 @@ export function RecommendationFormPage() {
     if (!id) return;
     let active = true;
     setLoading(true);
-    setPhotoUrls({});
     getRecommendation(id)
       .then((rec) => {
         if (!active) return;
         applyRecommendation(rec);
-        loadPhotoUrls(id, rec.photos);
       })
       .catch(() => {
         if (active) toast.error('Erro ao carregar a indicação.');
@@ -176,7 +165,7 @@ export function RecommendationFormPage() {
     return () => {
       active = false;
     };
-  }, [id, applyRecommendation, loadPhotoUrls]);
+  }, [id, applyRecommendation]);
 
   // autocomplete de tags com debounce
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -324,7 +313,6 @@ export function RecommendationFormPage() {
       }
       const photo = await uploadRecommendationPhoto(id, toSend);
       setPhotos((prev) => [...prev, photo]);
-      loadPhotoUrls(id, [photo]);
       toast.success('Foto adicionada.');
     } catch (err) {
       toast.error(backendMessage(err, 'Erro ao enviar a foto.'));
@@ -390,11 +378,6 @@ export function RecommendationFormPage() {
     try {
       await deleteRecommendationPhoto(id, photoId);
       setPhotos((prev) => prev.filter((p) => p.id !== photoId));
-      setPhotoUrls((prev) => {
-        const next = { ...prev };
-        delete next[photoId];
-        return next;
-      });
       toast.success('Foto removida.');
     } catch (err) {
       toast.error(backendMessage(err, 'Erro ao remover a foto.'));
@@ -705,23 +688,15 @@ export function RecommendationFormPage() {
             )}
           </div>
 
-          {isEdit && photos.length > 0 && (
+          {id && photos.length > 0 && (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {photos.map((photo) => (
                 <li key={photo.id} className="space-y-2">
-                  <div className="overflow-hidden rounded-lg border bg-muted">
-                    {photoUrls[photo.id] ? (
-                      <img
-                        src={photoUrls[photo.id]}
-                        alt="Foto da indicação"
-                        className="aspect-square w-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex aspect-square w-full items-center justify-center text-sm text-muted-foreground">
-                        Carregando…
-                      </div>
-                    )}
+                  <div className="aspect-square overflow-hidden rounded-lg border bg-muted">
+                    <RemotePhoto
+                      path={recommendationPhotoPath(id, photo.id)}
+                      alt="Foto da indicação"
+                    />
                   </div>
                   <Button
                     type="button"
@@ -741,12 +716,8 @@ export function RecommendationFormPage() {
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {pending.map((p, idx) => (
                 <li key={p.url} className="space-y-2">
-                  <div className="overflow-hidden rounded-lg border bg-muted">
-                    <img
-                      src={p.url}
-                      alt="Pré-visualização da foto"
-                      className="aspect-square w-full object-cover"
-                    />
+                  <div className="aspect-square overflow-hidden rounded-lg border bg-muted">
+                    <PhotoView url={p.url} alt="Pré-visualização da foto" />
                   </div>
                   <Button
                     type="button"

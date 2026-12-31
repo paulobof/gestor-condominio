@@ -222,9 +222,12 @@ export async function deleteComplaintPhoto(id: string, photoId: string) {
   await api.delete(`/complaints/${id}/photos/${photoId}`);
 }
 
-export async function getComplaintPhotoUrl(id: string, photoId: string) {
-  return ((await api.get(`/complaints/${id}/photos/${photoId}/url`)).data as { url: string }).url;
-}
+/** Bytes da foto, servidos pela própria API (exibir com `RemotePhoto`). */
+export const complaintPhotoPath = (id: string, photoId: string) =>
+  `/complaints/${id}/photos/${photoId}/file`;
+
+export const syndicComplaintPhotoPath = (id: string, photoId: string) =>
+  `/syndic/complaints/${id}/photos/${photoId}/file`;
 
 // ---- admin ----
 

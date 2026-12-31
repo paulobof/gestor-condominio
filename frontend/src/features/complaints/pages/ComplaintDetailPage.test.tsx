@@ -17,7 +17,6 @@ vi.mock('../api/complaintsApi', async (orig) => {
     cancelComplaint: vi.fn(),
     reopenComplaint: vi.fn(),
     rateComplaint: vi.fn(),
-    getComplaintPhotoUrl: vi.fn(),
   };
 });
 

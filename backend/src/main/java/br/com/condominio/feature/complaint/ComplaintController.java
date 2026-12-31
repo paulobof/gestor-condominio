@@ -7,7 +7,6 @@ import br.com.condominio.feature.complaint.dto.ReopenRequest;
 import br.com.condominio.shared.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -127,13 +126,12 @@ public class ComplaintController {
     return ResponseEntity.noContent().build();
   }
 
-  @GetMapping("/{id}/photos/{photoId}/url")
+  @GetMapping("/{id}/photos/{photoId}/file")
   @PreAuthorize("isAuthenticated()")
-  public ResponseEntity<Map<String, Object>> photoUrl(
+  public ResponseEntity<byte[]> photo(
       @PathVariable UUID id,
       @PathVariable UUID photoId,
       @AuthenticationPrincipal AuthenticatedUserPrincipal me) {
-    String url = photos.photoUrl(id, photoId, me.userId(), me.unitId(), canManage(me));
-    return ResponseEntity.ok().header("Referrer-Policy", "no-referrer").body(Map.of("url", url));
+    return photos.photo(id, photoId, me.userId(), me.unitId(), canManage(me)).toResponse();
   }
 }

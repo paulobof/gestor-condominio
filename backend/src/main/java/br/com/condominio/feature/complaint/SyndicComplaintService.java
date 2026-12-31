@@ -6,6 +6,7 @@ import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.shared.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -93,10 +94,14 @@ public class SyndicComplaintService {
     return views.toView(c, null);
   }
 
-  /** Fora de ENCAMINHADA a síndica não enxerga: 404, sem revelar que existe. */
   private Complaint loadForwarded(UUID id) {
-    Complaint c = repo.findById(id).orElseThrow(ComplaintService::notFound);
-    if (c.getStatus() != ComplaintStatus.FORWARDED) throw ComplaintService.notFound();
-    return c;
+    return requireForwarded(repo.findById(id));
+  }
+
+  /** Fora de ENCAMINHADA a síndica não enxerga: 404, sem revelar que existe. */
+  static Complaint requireForwarded(Optional<Complaint> found) {
+    return found
+        .filter(c -> c.getStatus() == ComplaintStatus.FORWARDED)
+        .orElseThrow(ComplaintService::notFound);
   }
 }

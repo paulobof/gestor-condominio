@@ -5,9 +5,9 @@ import br.com.condominio.feature.complaint.dto.ComplaintPhotoView;
 import br.com.condominio.storage.FileStorage;
 import br.com.condominio.storage.MagicBytesValidator;
 import br.com.condominio.storage.MinioProperties;
+import br.com.condominio.storage.StoredPhoto;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -94,16 +94,24 @@ public class ComplaintPhotoService {
         id, new ComplaintChange(ComplaintEventKind.PHOTO_REMOVED, actor, photoId.toString(), null));
   }
 
-  @Transactional(readOnly = true)
-  public String photoUrl(UUID id, UUID photoId, UUID actor, UUID unitId, boolean canManage) {
+  /** Fora de transação: não segura conexão do banco enquanto lê o arquivo do MinIO. */
+  public StoredPhoto photo(UUID id, UUID photoId, UUID actor, UUID unitId, boolean canManage) {
     ComplaintService.requireVisible(
         repo.findById(id), actor, unitId, canManage, catalog::isShownOnBoard);
+    return read(id, photoId);
+  }
+
+  /** Foto na tela da síndica: mesma regra da reclamação lá (só enquanto encaminhada). */
+  public StoredPhoto photoForSyndic(UUID id, UUID photoId) {
+    SyndicComplaintService.requireForwarded(repo.findById(id));
+    return read(id, photoId);
+  }
+
+  private StoredPhoto read(UUID id, UUID photoId) {
     ComplaintPhoto p =
         photoRepo.findByIdAndComplaintId(photoId, id).orElseThrow(this::photoNotFound);
-    return storage.presignedGetUrl(
-        props.getBucketComplaints(),
-        p.getObjectKey(),
-        Duration.ofSeconds(props.getPresignedTtlPhotosSeconds()));
+    return new StoredPhoto(
+        storage.getObject(props.getBucketComplaints(), p.getObjectKey()), p.getContentType());
   }
 
   private Complaint load(UUID id) {

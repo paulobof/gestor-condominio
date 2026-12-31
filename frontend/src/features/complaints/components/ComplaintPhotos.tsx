@@ -1,45 +1,22 @@
-import { useEffect, useState } from 'react';
-import { getComplaintPhotoUrl, type ComplaintPhoto } from '../api/complaintsApi';
+import { RemotePhoto } from '@/components/photos/RemotePhoto';
+import { complaintPhotoPath, type ComplaintPhoto } from '../api/complaintsApi';
 
-/** Galeria somente-leitura; URLs assinadas são buscadas uma a uma (falha individual é ignorada). */
+/** Galeria somente-leitura. `photoPath` muda na tela da síndica, que tem endpoint próprio. */
 export function ComplaintPhotos({
   complaintId,
   photos,
+  photoPath = complaintPhotoPath,
 }: {
   complaintId: string;
   photos: ComplaintPhoto[];
+  photoPath?: (complaintId: string, photoId: string) => string;
 }) {
-  const [urls, setUrls] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    let active = true;
-    photos.forEach((p) => {
-      getComplaintPhotoUrl(complaintId, p.id)
-        .then((url) => active && setUrls((prev) => ({ ...prev, [p.id]: url })))
-        .catch(() => {
-          /* ignora foto individual */
-        });
-    });
-    return () => {
-      active = false;
-    };
-  }, [complaintId, photos]);
-
   if (photos.length === 0) return null;
   return (
-    <ul className="grid grid-cols-3 gap-2">
+    <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {photos.map((p, i) => (
         <li key={p.id} className="aspect-square overflow-hidden rounded-md border bg-muted">
-          {urls[p.id] && (
-            <a href={urls[p.id]} target="_blank" rel="noreferrer">
-              <img
-                src={urls[p.id]}
-                alt={`Foto ${i + 1} da reclamação`}
-                className="h-full w-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            </a>
-          )}
+          <RemotePhoto path={photoPath(complaintId, p.id)} alt={`Foto ${i + 1} da reclamação`} />
         </li>
       ))}
     </ul>

@@ -44,7 +44,7 @@ function toMatcher(path: string | RegExp): (pathname: string) => boolean {
 }
 
 export interface ApiMock {
-  /** Registra resposta para um GET. O último registrado vence (override). */
+  /** Registra resposta para um GET. O último registrado vence (override). Buffer = imagem PNG. */
   get(path: string | RegExp, body: unknown, status?: number): void;
   post(path: string | RegExp, body: unknown, status?: number): void;
   put(path: string | RegExp, body: unknown, status?: number): void;
@@ -56,6 +56,7 @@ export interface ApiMock {
 }
 
 async function fulfill(route: Route, status: number, body: unknown) {
+  if (Buffer.isBuffer(body)) return route.fulfill({ status, contentType: 'image/png', body });
   await route.fulfill({
     status,
     contentType: 'application/json',

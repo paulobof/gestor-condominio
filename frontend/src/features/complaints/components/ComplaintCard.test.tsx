@@ -2,13 +2,11 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../api/complaintsApi', async (orig) => {
-  const actual = await orig<typeof import('../api/complaintsApi')>();
-  return { ...actual, getComplaintPhotoUrl: vi.fn() };
-});
+vi.mock('@/lib/api', () => ({ api: { get: vi.fn() } }));
 
 import { ComplaintCard } from './ComplaintCard';
-import { getComplaintPhotoUrl, type Complaint } from '../api/complaintsApi';
+import { api } from '@/lib/api';
+import type { Complaint } from '../api/complaintsApi';
 
 const base: Complaint = {
   id: 'c1',
@@ -46,11 +44,13 @@ function renderCard(c: Complaint, showThumbnail = true) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getComplaintPhotoUrl).mockResolvedValue('http://minio/thumb.jpg');
+  globalThis.URL.createObjectURL = vi.fn(() => 'blob:thumb');
+  globalThis.URL.revokeObjectURL = vi.fn();
+  vi.mocked(api.get).mockResolvedValue({ data: new Blob(['x']) });
 });
 
 describe('ComplaintCard', () => {
-  it('mostra a miniatura da primeira foto, com alt e lazy loading', async () => {
+  it('mostra a miniatura da primeira foto, com alt e sem botão dentro do link', async () => {
     renderCard({
       ...base,
       photos: [
@@ -59,29 +59,32 @@ describe('ComplaintCard', () => {
       ],
     });
     const img = await screen.findByRole('img', { name: 'Foto da reclamação #123' });
-    expect(img).toHaveAttribute('src', 'http://minio/thumb.jpg');
-    expect(img).toHaveAttribute('loading', 'lazy');
-    expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
-    expect(getComplaintPhotoUrl).toHaveBeenCalledTimes(1);
-    expect(getComplaintPhotoUrl).toHaveBeenCalledWith('c1', 'p1');
+    expect(img).toHaveAttribute('src', 'blob:thumb');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledWith('/complaints/c1/photos/p1/file', {
+      responseType: 'blob',
+    });
   });
 
-  it('sem fotos não busca URL nem mostra imagem', () => {
+  it('sem fotos não baixa nem mostra imagem', () => {
     renderCard(base);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(getComplaintPhotoUrl).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   it('sem showThumbnail não mostra miniatura', () => {
     renderCard({ ...base, photos: [{ id: 'p1', ordering: 0, contentType: 'image/jpeg' }] }, false);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(getComplaintPhotoUrl).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalled();
   });
 
-  it('falha ao buscar a URL não quebra o card', async () => {
-    vi.mocked(getComplaintPhotoUrl).mockRejectedValue(new Error('403'));
+  it('falha ao baixar a foto não quebra o card e fica indicada', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('403'));
     renderCard({ ...base, photos: [{ id: 'p1', ordering: 0, contentType: 'image/jpeg' }] });
-    expect(await screen.findByText('Manutenção › Pintura')).toBeInTheDocument();
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('img', { name: 'Foto da reclamação #123 (não carregou)' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Manutenção › Pintura')).toBeInTheDocument();
   });
 });

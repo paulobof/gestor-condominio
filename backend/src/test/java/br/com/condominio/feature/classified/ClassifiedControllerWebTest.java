@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +19,7 @@ import br.com.condominio.feature.classified.dto.ClassifiedView;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
+import br.com.condominio.storage.StoredPhoto;
 import br.com.condominio.support.MockAuth;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -208,5 +210,15 @@ class ClassifiedControllerWebTest {
     mvc.perform(multipart("/api/classifieds/{id}/photos", CID).file(file).with(MockAuth.user(UID)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("PHOTO_INVALID_TYPE"));
+  }
+
+  @Test
+  void photo_visitor_getsImageBytes() throws Exception {
+    UUID pid = UUID.randomUUID();
+    when(service.photo(CID, pid)).thenReturn(new StoredPhoto(new byte[] {1, 2}, "image/png"));
+    mvc.perform(get("/api/classifieds/{id}/photos/{pid}/file", CID, pid))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/png"))
+        .andExpect(content().bytes(new byte[] {1, 2}));
   }
 }

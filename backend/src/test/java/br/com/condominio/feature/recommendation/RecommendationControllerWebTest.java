@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +24,7 @@ import br.com.condominio.feature.recommendation.dto.ReviewView;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
+import br.com.condominio.storage.StoredPhoto;
 import br.com.condominio.support.MockAuth;
 import java.time.Instant;
 import java.util.List;
@@ -382,5 +384,15 @@ class RecommendationControllerWebTest {
                 .with(MockAuth.user(UID)))
         .andExpect(status().isForbidden());
     verifyNoInteractions(reviewService);
+  }
+
+  @Test
+  void photo_visitor_getsImageBytes() throws Exception {
+    UUID pid = UUID.randomUUID();
+    when(service.photo(RID, pid)).thenReturn(new StoredPhoto(new byte[] {1, 2}, "image/png"));
+    mvc.perform(get("/api/recommendations/{id}/photos/{pid}/file", RID, pid))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/png"))
+        .andExpect(content().bytes(new byte[] {1, 2}));
   }
 }

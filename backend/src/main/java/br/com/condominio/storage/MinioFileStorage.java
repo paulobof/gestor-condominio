@@ -1,11 +1,8 @@
 package br.com.condominio.storage;
 
 import io.minio.*;
-import io.minio.http.Method;
 import java.io.InputStream;
-import java.time.Duration;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -32,21 +29,6 @@ public class MinioFileStorage implements FileStorage {
       return key;
     } catch (Exception e) {
       throw new IllegalStateException("MinIO upload failed for bucket " + bucket, e);
-    }
-  }
-
-  @Override
-  public String presignedGetUrl(String bucket, String objectKey, Duration ttl) {
-    try {
-      return client.getPresignedObjectUrl(
-          GetPresignedObjectUrlArgs.builder()
-              .method(Method.GET)
-              .bucket(bucket)
-              .object(objectKey)
-              .expiry((int) ttl.toSeconds(), TimeUnit.SECONDS)
-              .build());
-    } catch (Exception e) {
-      throw new IllegalStateException("MinIO presigned URL failed", e);
     }
   }
 

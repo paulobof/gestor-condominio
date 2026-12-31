@@ -13,10 +13,10 @@ vi.mock('browser-image-compression', () => ({
   default: vi.fn((file: File) => Promise.resolve(file)),
 }));
 vi.mock('../api/classifiedsApi', () => ({
+  classifiedPhotoPath: vi.fn(),
   createClassified: vi.fn(),
   updateClassified: vi.fn(),
   getClassified: vi.fn(),
-  getClassifiedPhotoUrl: vi.fn(),
   uploadClassifiedPhoto: vi.fn(),
   deleteClassifiedPhoto: vi.fn(),
 }));

@@ -15,8 +15,8 @@ vi.mock('@/features/auth/useLoginPrompt', () => ({
   useLoginPrompt: () => ({ promptLogin: promptLoginMock }),
 }));
 vi.mock('../api/recommendationsApi', () => ({
+  recommendationPhotoPath: vi.fn(),
   getRecommendation: vi.fn(),
-  getRecommendationPhotoUrl: vi.fn(),
   deleteRecommendation: vi.fn(),
   hideRecommendation: vi.fn(),
   listReviews: vi.fn(),

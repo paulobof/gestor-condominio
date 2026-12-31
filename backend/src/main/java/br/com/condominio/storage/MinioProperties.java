@@ -15,5 +15,4 @@ public class MinioProperties {
   private String bucketRecommendations = "recommendations";
   private String bucketDocuments = "documents";
   private String bucketComplaints = "complaints";
-  private int presignedTtlPhotosSeconds = 600;
 }

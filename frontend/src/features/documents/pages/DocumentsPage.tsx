@@ -5,12 +5,12 @@ import { DetailLayout, Page, PageHeader } from '@/components/layout/Page';
 import { scrollToSection } from '@/components/layout/PageActions';
 import { DataList, type Column } from '@/components/list/DataList';
 import { ListCard } from '@/components/list/ListCard';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatInstantBR } from '@/lib/date';
 import { useAuth } from '@/features/auth/useAuth';
 import {
   deleteDocument,
@@ -31,6 +31,11 @@ const TYPE_LABELS: Record<DocumentType, string> = {
   OUTRO: 'Outro',
 };
 const TYPES = Object.keys(TYPE_LABELS) as DocumentType[];
+
+const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 
 export function DocumentsPage() {
   const { user } = useAuth();
@@ -123,39 +128,62 @@ export function DocumentsPage() {
     </>
   );
   const columns: Column<DocumentItem>[] = [
-    { header: 'Documento', cell: (d) => <span className="font-medium">{d.title}</span> },
-    { header: 'Tipo', className: 'text-muted-foreground', cell: (d) => TYPE_LABELS[d.type] },
+    {
+      header: 'Documento',
+      sort: (d) => d.title,
+      cell: (d) => <span className="font-medium">{d.title}</span>,
+    },
+    {
+      header: 'Tipo',
+      className: 'w-44',
+      sort: (d) => TYPE_LABELS[d.type],
+      cell: (d) => TYPE_LABELS[d.type],
+    },
+    {
+      header: 'Publicado em',
+      from: canManage ? 'wide' : undefined,
+      className: 'w-32 tabular-nums',
+      sort: (d) => d.createdAt,
+      cell: (d) => formatInstantBR(d.createdAt),
+    },
+    {
+      header: 'Tamanho',
+      from: canManage ? 'full' : undefined,
+      className: 'w-24 tabular-nums',
+      sort: (d) => d.sizeBytes,
+      cell: (d) => fileSize(d.sizeBytes),
+    },
     {
       header: 'Ações',
-      headerHidden: true,
-      cell: (d) => <div className="flex justify-end gap-1">{actions(d)}</div>,
+      className: canManage ? 'w-[13.5rem]' : 'w-28',
+      actions: true,
+      cell: actions,
     },
   ];
   const list = (
-    <>
-      {loading && items.length === 0 && <ListSkeleton />}
-      {!loading && failed && (
-        <ErrorState onRetry={load}>Não foi possível carregar os documentos.</ErrorState>
+    <DataList
+      rows={items}
+      getKey={(d) => d.id}
+      caption="Documentos"
+      noun={['documento', 'documentos']}
+      columns={columns}
+      loading={loading}
+      error={failed && 'Não foi possível carregar os documentos.'}
+      onRetry={load}
+      empty="Nenhum documento publicado."
+      search={(d) => `${d.title} ${TYPE_LABELS[d.type]}`}
+      searchPlaceholder="Buscar documento"
+      filters={[{ label: 'Tipo de documento', value: (d) => TYPE_LABELS[d.type] }]}
+      card={(d) => (
+        <ListCard title={d.title} actions={actions(d)}>
+          <p className="text-muted-foreground">{TYPE_LABELS[d.type]}</p>
+        </ListCard>
       )}
-      {!loading && !failed && items.length === 0 && (
-        <EmptyState>Nenhum documento publicado.</EmptyState>
-      )}
-      <DataList
-        rows={items}
-        getKey={(d) => d.id}
-        caption="Documentos"
-        columns={columns}
-        card={(d) => (
-          <ListCard title={d.title} actions={actions(d)}>
-            <p className="text-muted-foreground">{TYPE_LABELS[d.type]}</p>
-          </ListCard>
-        )}
-      />
-    </>
+    />
   );
 
   return (
-    <Page variant="list">
+    <Page variant="table">
       <PageHeader
         title={
           <>

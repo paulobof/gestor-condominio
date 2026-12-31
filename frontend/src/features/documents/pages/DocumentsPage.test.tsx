@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/documentsApi', () => ({
   listDocuments: vi.fn(),
@@ -118,5 +119,19 @@ describe('DocumentsPage', () => {
     await waitFor(() => expect(getBlobMock).toHaveBeenCalledWith('d1'));
     expect(createObjectURL).toHaveBeenCalledWith(blob);
     expect(open).toHaveBeenCalledWith('blob:fake', '_blank', expect.any(String));
+  });
+});
+
+describe('DocumentsPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tabela com data de publicação e tamanho', async () => {
+    stubScreen(true);
+    setUser([]);
+    listMock.mockResolvedValue([doc]);
+    render(<DocumentsPage />);
+    const row = (await screen.findAllByRole('row'))[1];
+    expect(row).toHaveTextContent('14/06/2026'); // 15/06 00:00 UTC ainda é dia 14 em São Paulo
+    expect(row).toHaveTextContent('1 KB');
   });
 });

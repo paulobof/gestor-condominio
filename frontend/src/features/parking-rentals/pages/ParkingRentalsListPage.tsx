@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
+import { useCallback, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Page, PageHeader } from '@/components/layout/Page';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { DataList, type Column } from '@/components/list/DataList';
 import { TabBar, TabPanel } from '@/components/list/TabBar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatInstantBR } from '@/lib/date';
+import { useListLocation } from '@/lib/useBackTo';
+import { useIsTableScreen } from '@/lib/useIsDesktop';
+import { useRecords } from '@/lib/useRecords';
 import {
   listParkingRentals,
   type ParkingRental,
@@ -20,36 +23,50 @@ const STATUS_LABEL: Record<ParkingRentalStatus, string> = {
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+const COLUMNS = (to: (r: ParkingRental) => string, from: string): Column<ParkingRental>[] => [
+  {
+    header: 'Vaga',
+    sort: (r) => r.spotNumber,
+    cell: (r) => (
+      <Link
+        to={to(r)}
+        state={{ from }}
+        className="inline-flex min-h-7 items-center rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Vaga {r.spotNumber}
+      </Link>
+    ),
+  },
+  { header: 'Torre', sort: (r) => r.tower, cell: (r) => r.tower },
+  { header: 'Andar', sort: (r) => r.floor, cell: (r) => r.floor },
+  {
+    header: 'Valor por mês',
+    className: 'tabular-nums',
+    sort: (r) => r.monthlyPrice,
+    cell: (r) => brl(r.monthlyPrice),
+  },
+  {
+    header: 'Anunciada em',
+    className: 'tabular-nums',
+    sort: (r) => r.createdAt,
+    cell: (r) => formatInstantBR(r.createdAt),
+  },
+];
+
 export function ParkingRentalsListPage() {
   const [status, setStatus] = useState<ParkingRentalStatus>('ACTIVE');
-  const [items, setItems] = useState<ParkingRental[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setFailed(false);
-    listParkingRentals(status)
-      .then((p) => {
-        if (active) setItems(p.content);
-      })
-      .catch(() => {
-        if (!active) return;
-        setFailed(true);
-        toast.error('Erro ao carregar anúncios de vagas.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [status, attempt]);
+  const fetchPage = useCallback(
+    (page: number, size?: number) =>
+      size || page ? listParkingRentals(status, page, size) : listParkingRentals(status),
+    [status]
+  );
+  const list = useRecords<ParkingRental>(fetchPage, useIsTableScreen());
+  const from = useListLocation();
+  const navigate = useNavigate();
+  const to = (r: ParkingRental) => `/vagas/aluguel/${r.id}`;
 
   return (
-    <Page variant="list">
+    <Page variant="table">
       <PageHeader
         title="Aluguel de Vagas"
         accent="blue"
@@ -70,36 +87,48 @@ export function ParkingRentalsListPage() {
         onChange={setStatus}
       />
       <TabPanel id="vagas" value={status}>
-        {loading ? (
-          <ListSkeleton rows={3} />
-        ) : failed ? (
-          <ErrorState onRetry={() => setAttempt((n) => n + 1)}>
-            Não foi possível carregar as vagas.
-          </ErrorState>
-        ) : items.length === 0 ? (
-          <EmptyState>Nenhuma vaga anunciada.</EmptyState>
-        ) : (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {items.map((r) => (
-              <li key={r.id}>
-                <Link
-                  to={`/vagas/aluguel/${r.id}`}
-                  className="block h-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                  <Card className="h-full transition-colors hover:bg-muted/50">
-                    <CardHeader className="p-4 pb-2">
-                      <CardTitle className="text-base">
-                        Torre {r.tower} · Andar {r.floor} · Vaga {r.spotNumber}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0">
-                      <p className="text-sm font-medium">{brl(r.monthlyPrice)}/mês</p>
-                    </CardContent>
-                  </Card>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <DataList
+          key={status}
+          rows={list.rows}
+          getKey={(r) => r.id}
+          caption={`Vagas: ${STATUS_LABEL[status]}`}
+          noun={['vaga', 'vagas']}
+          total={list.total}
+          loading={list.loading}
+          error={list.error && 'Não foi possível carregar as vagas.'}
+          onRetry={list.refresh}
+          empty="Nenhuma vaga anunciada."
+          columns={COLUMNS(to, from)}
+          filters={[
+            { label: 'Torre', value: (r) => r.tower },
+            { label: 'Andar', value: (r) => r.floor },
+          ]}
+          onOpen={(r) => navigate(to(r), { state: { from } })}
+          cardsClassName="sm:grid-cols-2"
+          card={(r) => (
+            <li>
+              <Link
+                to={to(r)}
+                className="block h-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <Card className="h-full transition-colors hover:bg-muted/50">
+                  <CardHeader className="p-4 pb-2">
+                    <CardTitle className="text-base">
+                      Torre {r.tower} · Andar {r.floor} · Vaga {r.spotNumber}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-4 pt-0">
+                    <p className="text-sm font-medium">{brl(r.monthlyPrice)}/mês</p>
+                  </CardContent>
+                </Card>
+              </Link>
+            </li>
+          )}
+        />
+        {!list.loading && list.hasMore && (
+          <Button variant="outline" disabled={list.loadingMore} onClick={list.loadMore}>
+            Carregar mais
+          </Button>
         )}
       </TabPanel>
     </Page>

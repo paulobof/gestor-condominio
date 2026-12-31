@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/faqApi', () => ({
   listAllFaq: vi.fn(),
@@ -306,5 +307,23 @@ describe('FaqAdminPage', () => {
 
     const downButtons = screen.getAllByRole('button', { name: /mover para baixo/i });
     expect(downButtons[0]).toBeDisabled();
+  });
+});
+
+describe('FaqAdminPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tabela única; a ordem continua sendo dentro da categoria e a linha abre a edição', async () => {
+    stubScreen(true);
+    listMock.mockResolvedValue([
+      faq({ id: 'f1', question: 'Pet?', category: 'Geral' }),
+      faq({ id: 'f2', question: 'Piscina?', category: 'Lazer', published: false }),
+    ]);
+    renderPage();
+    await screen.findByRole('table', { name: 'Perguntas frequentes' });
+    expect(screen.getByRole('button', { name: 'Mover para baixo: Pet?' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mover para cima: Piscina?' })).toBeDisabled();
+    fireEvent.click(screen.getByText('Piscina?'));
+    expect(screen.getByLabelText('Pergunta')).toHaveValue('Piscina?');
   });
 });

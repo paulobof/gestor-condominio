@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/parkingRentalsApi', () => ({ listParkingRentals: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -71,5 +72,22 @@ describe('ParkingRentalsListPage', () => {
       'href',
       '/vagas/aluguel/novo'
     );
+  });
+});
+
+describe('ParkingRentalsListPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tabela com link para o anúncio e valor', async () => {
+    stubScreen(true);
+    listMock.mockResolvedValue(page([rental()]));
+    render(
+      <MemoryRouter>
+        <ParkingRentalsListPage />
+      </MemoryRouter>
+    );
+    const table = await screen.findByRole('table', { name: 'Vagas: Ativos' });
+    expect(within(table).getByRole('link', { name: 'Vaga 045' })).toBeInTheDocument();
+    expect(within(table).getByText(/350,00/)).toBeInTheDocument();
   });
 });

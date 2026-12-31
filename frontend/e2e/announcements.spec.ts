@@ -47,8 +47,9 @@ test.describe('Avisos — níveis de importância', () => {
     await expect(page.getByText('Manutenção da piscina')).toBeVisible();
 
     // badges de importância (IMPORTANCE_LABEL)
-    await expect(page.getByText('Urgente')).toBeVisible();
-    await expect(page.getByText('Importante')).toBeVisible();
-    await expect(page.getByText('Informativo')).toBeVisible();
+    const table = page.getByRole('table', { name: 'Avisos' });
+    await expect(table.getByText('Urgente')).toBeVisible();
+    await expect(table.getByText('Importante')).toBeVisible();
+    await expect(table.getByText('Informativo')).toBeVisible();
   });
 });

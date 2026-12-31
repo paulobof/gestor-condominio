@@ -5,3 +5,10 @@ export const IMPORTANCE_COLOR: Record<AnnouncementImportance, string> = {
   MEDIUM: 'hsl(var(--brand-yellow))',
   LOW: 'hsl(var(--brand-blue))',
 };
+
+/** Da mais para a menos importante. */
+export const IMPORTANCE_LABEL: Record<AnnouncementImportance, string> = {
+  HIGH: 'Urgente',
+  MEDIUM: 'Importante',
+  LOW: 'Informativo',
+};

@@ -1,10 +1,5 @@
 import type { AnnouncementImportance } from '../api/announcementsApi';
-
-const IMPORTANCE_LABEL: Record<AnnouncementImportance, string> = {
-  HIGH: 'Urgente',
-  MEDIUM: 'Importante',
-  LOW: 'Informativo',
-};
+import { IMPORTANCE_LABEL } from './importance';
 
 const TONE: Record<AnnouncementImportance, string> = {
   HIGH: 'bg-[hsl(var(--brand-red))] text-white',

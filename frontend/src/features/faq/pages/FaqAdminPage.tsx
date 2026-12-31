@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { DetailLayout, Page, PageHeader } from '@/components/layout/Page';
 import { scrollToSection } from '@/components/layout/PageActions';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { DataList, type Column } from '@/components/list/DataList';
+import { formatInstantBR } from '@/lib/date';
+import { useIsTableScreen } from '@/lib/useIsDesktop';
 import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -50,7 +52,20 @@ function groupByCategory(faqs: Faq[]): { category: string; items: Faq[] }[] {
   return order.map((cat) => ({ category: cat, items: map[cat] }));
 }
 
+function PublishedBadge({ published }: { published: boolean }) {
+  return published ? (
+    <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900 dark:bg-green-950 dark:text-green-200">
+      Publicado
+    </span>
+  ) : (
+    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+      Rascunho
+    </span>
+  );
+}
+
 export function FaqAdminPage() {
+  const desktop = useIsTableScreen();
   const [items, setItems] = useState<Faq[]>([]);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [loading, setLoading] = useState(true);
@@ -163,8 +178,81 @@ export function FaqAdminPage() {
 
   const groups = groupByCategory(items);
 
+  const columns: Column<Faq>[] = [
+    {
+      header: 'Pergunta',
+      sort: (f) => f.question,
+      cell: (f) => (
+        <>
+          <span className="block font-medium">{f.question}</span>
+          <span className="line-clamp-1 text-muted-foreground">{f.answer}</span>
+        </>
+      ),
+    },
+    {
+      header: 'Categoria',
+      from: 'wide',
+      className: 'w-32',
+      sort: (f) => f.category,
+      cell: (f) => f.category,
+    },
+    {
+      header: 'Situação',
+      className: 'w-24',
+      sort: (f) => (f.published ? 0 : 1),
+      cell: (f) => <PublishedBadge published={f.published} />,
+    },
+    {
+      header: 'Atualizada em',
+      from: 'full',
+      className: 'w-28 tabular-nums',
+      sort: (f) => f.updatedAt,
+      cell: (f) => formatInstantBR(f.updatedAt),
+    },
+    {
+      header: 'Ações',
+      className: 'w-[13.5rem] min-[1800px]:w-[23rem]',
+      actions: true,
+      cell: (f) => {
+        const siblings = items.filter((i) => i.category === f.category);
+        const at = siblings.indexOf(f);
+        return (
+          <>
+            <Button
+              variant="ghost"
+              aria-label={`Mover para cima: ${f.question}`}
+              disabled={at === 0}
+              onClick={() => handleMove(f, 'up')}
+            >
+              <ArrowUp aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label={`Mover para baixo: ${f.question}`}
+              disabled={at === siblings.length - 1}
+              onClick={() => handleMove(f, 'down')}
+            >
+              <ArrowDown aria-hidden="true" />
+            </Button>
+            <Button
+              variant="outline"
+              aria-label={`Editar ${f.question}`}
+              onClick={() => handleEdit(f)}
+            >
+              Editar
+            </Button>
+            <Button variant="outline" onClick={() => handleTogglePublish(f)}>
+              {f.published ? 'Despublicar' : 'Publicar'}
+            </Button>
+            <ConfirmDeleteButton name={f.question} onConfirm={() => handleDelete(f.id)} />
+          </>
+        );
+      },
+    },
+  ];
+
   return (
-    <Page variant="list">
+    <Page variant="table">
       <Button asChild variant="ghost" className="-ml-2 min-h-[44px] px-2">
         <Link to="/faq">
           <ArrowLeft aria-hidden="true" /> Voltar
@@ -254,14 +342,26 @@ export function FaqAdminPage() {
         }
         main={
           <>
-            {loading && items.length === 0 ? (
-              <ListSkeleton />
-            ) : failed ? (
-              <ErrorState onRetry={() => void reload()}>
-                Não foi possível carregar as perguntas.
-              </ErrorState>
-            ) : groups.length === 0 ? (
-              <EmptyState>Nenhuma FAQ cadastrada.</EmptyState>
+            {desktop || items.length === 0 ? (
+              <DataList
+                rows={items}
+                getKey={(f) => f.id}
+                caption="Perguntas frequentes"
+                noun={['pergunta', 'perguntas']}
+                loading={loading}
+                error={failed && 'Não foi possível carregar as perguntas.'}
+                onRetry={() => void reload()}
+                empty="Nenhuma FAQ cadastrada."
+                columns={columns}
+                search={(f) => `${f.question} ${f.answer} ${f.category}`}
+                searchPlaceholder="Buscar pergunta"
+                filters={[
+                  { label: 'Categoria', value: (f) => f.category },
+                  { label: 'Situação', value: (f) => (f.published ? 'Publicado' : 'Rascunho') },
+                ]}
+                onOpen={handleEdit}
+                card={() => null}
+              />
             ) : (
               <div className="space-y-6">
                 {groups.map(({ category, items: faqs }) => (
@@ -282,15 +382,7 @@ export function FaqAdminPage() {
                                       {item.answer}
                                     </p>
                                     <div className="mt-2">
-                                      {item.published ? (
-                                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900 dark:bg-green-950 dark:text-green-200">
-                                          Publicado
-                                        </span>
-                                      ) : (
-                                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                          Rascunho
-                                        </span>
-                                      )}
+                                      <PublishedBadge published={item.published} />
                                     </div>
                                   </div>
                                   <div className="flex flex-wrap gap-2">

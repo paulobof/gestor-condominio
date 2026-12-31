@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/announcementsApi', () => ({
   listAnnouncements: vi.fn(),
@@ -136,5 +137,27 @@ describe('AnnouncementsListPage', () => {
     await screen.findByText('Manutenção da bomba');
 
     expect(screen.getByText('Informativo')).toBeInTheDocument();
+  });
+});
+
+describe('AnnouncementsListPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tabela com datas; reordenar usa a posição real mesmo com a lista ordenada por título', async () => {
+    stubScreen(true);
+    setUser(['ANNOUNCEMENT_MANAGE']);
+    const a = announcement({ id: 'a', title: 'Zelador', position: 0 });
+    const b = announcement({ id: 'b', title: 'Academia', position: 1 });
+    listMock.mockResolvedValue(page([a, b]));
+    reorderMock.mockResolvedValue(undefined);
+    renderPage();
+    await screen.findByRole('table', { name: 'Avisos' });
+    await userEvent.click(screen.getByRole('button', { name: 'Aviso' }));
+    expect(screen.getAllByRole('rowheader')[0]).toHaveTextContent('Academia');
+    await userEvent.click(screen.getByRole('button', { name: 'Mover para cima: Academia' }));
+    expect(reorderMock).toHaveBeenCalledWith([
+      { id: 'b', position: 0 },
+      { id: 'a', position: 1 },
+    ]);
   });
 });

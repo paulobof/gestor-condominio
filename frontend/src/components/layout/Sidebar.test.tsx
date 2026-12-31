@@ -51,6 +51,7 @@ describe('Sidebar', () => {
 
     for (const label of [
       /avisos/i,
+      /enquetes/i,
       /perguntas frequentes/i,
       /documentos/i,
       /vagas/i,
@@ -85,6 +86,7 @@ describe('Sidebar', () => {
       /cadastros pendentes/i,
       /gestão de usuários/i,
       /gestão de reclamações/i,
+      /gestão de enquetes/i,
       /catálogo/i,
       /tipos de reclamação/i,
       /moradores/i,
@@ -258,6 +260,7 @@ describe('Sidebar — Gestão, Configuração e Catálogo', () => {
     'ROLE_ASSIGN',
     'COMPLAINT_MANAGE',
     'COMPLAINT_RESPOND',
+    'POLL_MANAGE',
     'COMPLAINT_CATALOG_MANAGE',
     'INFO_MANAGE',
     'FAQ_MANAGE',
@@ -284,6 +287,7 @@ describe('Sidebar — Gestão, Configuração e Catálogo', () => {
       '/admin/acessos',
       '/admin/reclamacoes',
       '/sindica/reclamacoes',
+      '/admin/enquetes',
     ]);
   });
 

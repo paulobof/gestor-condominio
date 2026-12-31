@@ -42,6 +42,13 @@ public class ProcessingActivitiesProvider {
               List.of("Dokploy (coleta stdout)", "PostgreSQL"),
               false),
           new ProcessingActivityView(
+              "Enquetes",
+              "Legítimo interesse (LGPD Art. 7, IX) — consulta aos moradores",
+              List.of("unidade", "quem votou pela unidade", "opção escolhida"),
+              "Enquanto a enquete existir; só os totais são divulgados, após o encerramento",
+              List.of("Dokploy (hosting)", "PostgreSQL (banco)"),
+              false),
+          new ProcessingActivityView(
               "Backups",
               "Legítimo interesse — continuidade do negócio",
               List.of("todos os dados acima"),

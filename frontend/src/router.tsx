@@ -41,6 +41,11 @@ import { ParkingRentalDetailPage } from '@/features/parking-rentals/pages/Parkin
 import { ParkingRentalFormPage } from '@/features/parking-rentals/pages/ParkingRentalFormPage';
 import { DocumentsPage } from '@/features/documents/pages/DocumentsPage';
 import { MyProfilePage } from '@/features/profile/pages/MyProfilePage';
+import { PollsPage } from '@/features/polls/pages/PollsPage';
+import { PollDetailPage } from '@/features/polls/pages/PollDetailPage';
+import { PollsAdminPage } from '@/features/polls/pages/PollsAdminPage';
+import { PollFormPage } from '@/features/polls/pages/PollFormPage';
+import { PollAdminDetailPage } from '@/features/polls/pages/PollAdminDetailPage';
 import App from './App';
 
 /**
@@ -118,6 +123,12 @@ const router = createBrowserRouter([
           { path: '/reclamacoes/nova', element: <ComplaintFormPage /> },
           { path: '/reclamacoes/:id', element: <ComplaintDetailPage /> },
           { path: '/reclamacoes/:id/editar', element: <ComplaintFormPage /> },
+          { path: '/enquetes', element: <PollsPage /> },
+          { path: '/enquetes/:id', element: <PollDetailPage /> },
+          { path: '/admin/enquetes', element: <PollsAdminPage /> },
+          { path: '/admin/enquetes/nova', element: <PollFormPage /> },
+          { path: '/admin/enquetes/:id', element: <PollAdminDetailPage /> },
+          { path: '/admin/enquetes/:id/editar', element: <PollFormPage /> },
           { path: '/admin/reclamacoes', element: <ComplaintsAdminPage /> },
           { path: '/admin/reclamacoes/encaminhar', element: <ComplaintForwardPage /> },
           {

@@ -154,6 +154,7 @@ describe('App (visitante)', () => {
     for (const nome of [
       /vagas/i,
       /mural de avisos/i,
+      /enquetes/i,
       /perguntas frequentes/i,
       /documentos/i,
       /reclamações/i,
@@ -197,6 +198,7 @@ describe('App — mesma oferta do menu lateral', () => {
     'ROLE_ASSIGN',
     'COMPLAINT_MANAGE',
     'COMPLAINT_RESPOND',
+    'POLL_MANAGE',
     'COMPLAINT_CATALOG_MANAGE',
     'INFO_MANAGE',
     'FAQ_MANAGE',
@@ -230,7 +232,7 @@ describe('App — mesma oferta do menu lateral', () => {
   it('separa "Gestão" e reúne os cadastros de base num card "Catálogo"', () => {
     renderApp(ALL);
     const gestao = screen.getByRole('navigation', { name: 'Gestão' });
-    expect(within(gestao).getAllByRole('link')).toHaveLength(4);
+    expect(within(gestao).getAllByRole('link')).toHaveLength(5);
 
     const config = screen.getByRole('navigation', { name: 'Configuração' });
     const catalogo = within(config).getByRole('list', { name: 'Catálogo' });

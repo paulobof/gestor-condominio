@@ -15,6 +15,7 @@ import {
   ListTree,
   MapPin,
   Tags,
+  Vote,
 } from 'lucide-react';
 
 export type Brand = 'red' | 'orange' | 'green' | 'blue' | 'ink';
@@ -117,6 +118,15 @@ const NAV_ENTRIES: NavEntry[] = [
     requiresLogin: true,
   },
   {
+    to: '/enquetes',
+    label: 'Enquetes',
+    desc: 'Vote pela sua unidade e veja os resultados.',
+    icon: Vote,
+    brand: 'green',
+    section: 'main',
+    requiresLogin: true,
+  },
+  {
     to: '/faq',
     label: 'Perguntas Frequentes',
     desc: 'Dúvidas comuns do condomínio.',
@@ -188,6 +198,15 @@ const NAV_ENTRIES: NavEntry[] = [
     brand: 'ink',
     section: 'manage',
     requires: 'COMPLAINT_RESPOND',
+  },
+  {
+    to: '/admin/enquetes',
+    label: 'Gestão de enquetes',
+    desc: 'Criar, abrir e encerrar enquetes.',
+    icon: Vote,
+    brand: 'ink',
+    section: 'manage',
+    requires: 'POLL_MANAGE',
   },
   {
     id: 'catalogo',

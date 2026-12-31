@@ -13,5 +13,7 @@ public enum RoleName {
   /** Gestor de Acessos: carrega ROLE_ASSIGN; só o admin concede ou remove (V48). */
   ACCESS_MANAGER,
   /** Síndico: gestão condominial, sem acesso total (V49). Admin é MANAGER. */
-  SYNDIC
+  SYNDIC,
+  /** Gestor de Enquetes: cria e encerra enquetes (V57). */
+  POLL_MANAGER
 }

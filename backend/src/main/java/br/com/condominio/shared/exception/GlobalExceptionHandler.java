@@ -11,6 +11,7 @@ import br.com.condominio.feature.info.InfoException;
 import br.com.condominio.feature.parkingrental.ParkingRentalException;
 import br.com.condominio.feature.passkey.PasskeyException;
 import br.com.condominio.feature.password.PasswordResetException;
+import br.com.condominio.feature.poll.PollException;
 import br.com.condominio.feature.privacy.PrivacyException;
 import br.com.condominio.feature.recommendation.RecommendationException;
 import br.com.condominio.feature.registration.RegistrationException;
@@ -95,6 +96,25 @@ public class GlobalExceptionHandler {
           case "CATALOG_INVALID", "NO_SYNDIC_CONTACT", "NO_SYNDIC_EMAIL" ->
               HttpStatus.UNPROCESSABLE_ENTITY;
           case "DAILY_LIMIT" -> HttpStatus.TOO_MANY_REQUESTS;
+          default -> HttpStatus.BAD_REQUEST;
+        };
+    return ResponseEntity.status(status)
+        .body(
+            ApiError.of(
+                status.value(),
+                status.getReasonPhrase(),
+                ex.getCode(),
+                ex.getMessage(),
+                requestId()));
+  }
+
+  @ExceptionHandler(PollException.class)
+  public ResponseEntity<ApiError> handlePoll(PollException ex) {
+    HttpStatus status =
+        switch (ex.getCode()) {
+          case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
+          case "NOT_ELIGIBLE" -> HttpStatus.FORBIDDEN;
+          case "INVALID_STATE", "POLL_CLOSED", "UNIT_ALREADY_VOTED" -> HttpStatus.CONFLICT;
           default -> HttpStatus.BAD_REQUEST;
         };
     return ResponseEntity.status(status)

@@ -6,7 +6,7 @@
  * em America/Sao_Paulo (UTC-3).
  */
 
-import { formatInTimeZone } from 'date-fns-tz';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 /** Formata uma data ISO (`yyyy-MM-dd`, com ou sem hora) para `dd/MM/yyyy`. */
 export function formatDateBR(value: string | null | undefined): string {
@@ -40,4 +40,16 @@ export function daysBetween(from: string, to: string): number {
 /** Hoje (`yyyy-MM-dd`) no fuso America/Sao_Paulo — para comparar com `LocalDate` do backend. */
 export function todayIsoSP(now: Date = new Date()): string {
   return formatInTimeZone(now, 'America/Sao_Paulo', 'yyyy-MM-dd');
+}
+
+const SAO_PAULO = 'America/Sao_Paulo';
+
+/** Instante do backend no formato de `<input type="datetime-local">`, no horário de São Paulo. */
+export function instantToLocalInput(value: string): string {
+  return formatInTimeZone(value, SAO_PAULO, "yyyy-MM-dd'T'HH:mm");
+}
+
+/** Valor de `<input type="datetime-local">`, lido como horário de São Paulo, em instante ISO. */
+export function localInputToInstant(value: string): string {
+  return fromZonedTime(value, SAO_PAULO).toISOString();
 }

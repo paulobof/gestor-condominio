@@ -26,6 +26,7 @@ export const MOCK_USER = {
     'REGISTRATION_VIEW',
     'COMPLAINT_MANAGE',
     'COMPLAINT_CATALOG_MANAGE',
+    'POLL_MANAGE',
   ],
   mustChangePassword: false,
 };

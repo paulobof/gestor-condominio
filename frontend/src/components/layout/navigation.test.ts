@@ -16,6 +16,7 @@ const RESIDENT = [
   'Indicações',
   'Classificados',
   'Avisos',
+  'Enquetes',
   'Perguntas Frequentes',
   'Documentos',
   'Vagas',
@@ -35,6 +36,7 @@ describe('visibleSections', () => {
           'Gestão de usuários',
           'Gestão de reclamações',
           'Reclamações para a síndica',
+          'Gestão de enquetes',
         ],
       },
       {
@@ -73,6 +75,13 @@ describe('visibleSections', () => {
     });
   });
 
+  it('Gestor de Enquetes: Gestão só com as enquetes', () => {
+    expect(menu(['POLL_MANAGE'], 'unit-1')[1]).toEqual({
+      title: 'Gestão',
+      entries: ['Gestão de enquetes'],
+    });
+  });
+
   it.each([
     ['COMPLAINT_CATALOG_MANAGE', ['Tipos de reclamação', 'Locais de reclamação']],
     ['INFO_MANAGE', ['Informações']],
@@ -106,6 +115,8 @@ describe('activeNavPath', () => {
     ['/admin/reclamacoes/catalogo', '/admin/reclamacoes/catalogo'],
     ['/admin/reclamacoes/catalogo/locais', '/admin/reclamacoes/catalogo/locais'],
     ['/sindica/reclamacoes/c1', '/sindica/reclamacoes'],
+    ['/enquetes/p1', '/enquetes'],
+    ['/admin/enquetes/nova', '/admin/enquetes'],
     ['/faqs', null],
     ['/privacidade', null],
   ])('%s ativa %s', (pathname, expected) => {

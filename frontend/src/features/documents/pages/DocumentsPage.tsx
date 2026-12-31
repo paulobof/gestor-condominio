@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Download, FileText, Trash2, Upload } from 'lucide-react';
-import { Page, PageHeader } from '@/components/layout/Page';
+import { Download, FileText, Plus, Upload } from 'lucide-react';
+import { DetailLayout, Page, PageHeader } from '@/components/layout/Page';
+import { scrollToSection } from '@/components/layout/PageActions';
+import { DataList, type Column } from '@/components/list/DataList';
+import { ListCard } from '@/components/list/ListCard';
+import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -33,6 +38,7 @@ export function DocumentsPage() {
 
   const [items, setItems] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const [title, setTitle] = useState('');
   const [type, setType] = useState<DocumentType>('RI');
@@ -41,9 +47,13 @@ export function DocumentsPage() {
 
   const load = () => {
     setLoading(true);
+    setFailed(false);
     listDocuments()
       .then(setItems)
-      .catch(() => toast.error('Erro ao carregar documentos.'))
+      .catch(() => {
+        setFailed(true);
+        toast.error('Erro ao carregar documentos.');
+      })
       .finally(() => setLoading(false));
   };
 
@@ -99,6 +109,51 @@ export function DocumentsPage() {
     }
   };
 
+  const actions = (d: DocumentItem) => (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        aria-label={`Baixar ${d.title}`}
+        onClick={() => handleDownload(d)}
+      >
+        <Download aria-hidden="true" /> Baixar
+      </Button>
+      {canManage && <ConfirmDeleteButton name={d.title} onConfirm={() => handleDelete(d.id)} />}
+    </>
+  );
+  const columns: Column<DocumentItem>[] = [
+    { header: 'Documento', cell: (d) => <span className="font-medium">{d.title}</span> },
+    { header: 'Tipo', className: 'text-muted-foreground', cell: (d) => TYPE_LABELS[d.type] },
+    {
+      header: 'Ações',
+      headerHidden: true,
+      cell: (d) => <div className="flex justify-end gap-1">{actions(d)}</div>,
+    },
+  ];
+  const list = (
+    <>
+      {loading && items.length === 0 && <ListSkeleton />}
+      {!loading && failed && (
+        <ErrorState onRetry={load}>Não foi possível carregar os documentos.</ErrorState>
+      )}
+      {!loading && !failed && items.length === 0 && (
+        <EmptyState>Nenhum documento publicado.</EmptyState>
+      )}
+      <DataList
+        rows={items}
+        getKey={(d) => d.id}
+        caption="Documentos"
+        columns={columns}
+        card={(d) => (
+          <ListCard title={d.title} actions={actions(d)}>
+            <p className="text-muted-foreground">{TYPE_LABELS[d.type]}</p>
+          </ListCard>
+        )}
+      />
+    </>
+  );
+
   return (
     <Page variant="list">
       <PageHeader
@@ -113,104 +168,78 @@ export function DocumentsPage() {
             Documentos do condomínio (regimento interno, assembleias e outros).
           </span>
         }
+        actions={
+          canManage && (
+            <Button
+              type="button"
+              variant="outline"
+              className="lg:hidden"
+              onClick={() => scrollToSection('enviar')}
+            >
+              <Plus aria-hidden="true" /> Novo documento
+            </Button>
+          )
+        }
       />
 
-      {canManage && (
-        <Card className="max-w-2xl">
-          <CardHeader>
-            <CardTitle className="text-base">Enviar documento</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleUpload} className="flex flex-col gap-3">
-              <div>
-                <Label htmlFor="doc-title">Título</Label>
-                <Input
-                  id="doc-title"
-                  value={title}
-                  maxLength={180}
-                  onChange={(e) => setTitle(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label htmlFor="doc-type">Tipo</Label>
-                <select
-                  id="doc-type"
-                  value={type}
-                  onChange={(e) => setType(e.target.value as DocumentType)}
-                  className="block min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                >
-                  {TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {TYPE_LABELS[t]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <Label htmlFor="doc-file">Arquivo (PDF, até 5MB)</Label>
-                <input
-                  id="doc-file"
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                  className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="flex justify-end">
-                <Button type="submit" disabled={submitting}>
-                  <Upload className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Enviar
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+      {canManage ? (
+        <DetailLayout
+          main={list}
+          aside={
+            <Card id="enviar" tabIndex={-1} className="scroll-mt-4 outline-none">
+              <CardHeader>
+                <CardTitle className="text-base">Enviar documento</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleUpload} className="flex flex-col gap-3">
+                  <div>
+                    <Label htmlFor="doc-title">Título</Label>
+                    <Input
+                      id="doc-title"
+                      value={title}
+                      maxLength={180}
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="doc-type">Tipo</Label>
+                    <select
+                      id="doc-type"
+                      value={type}
+                      onChange={(e) => setType(e.target.value as DocumentType)}
+                      className="block min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    >
+                      {TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {TYPE_LABELS[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="doc-file">Arquivo (PDF, até 5MB)</Label>
+                    <input
+                      id="doc-file"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                      className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={submitting}>
+                      <Upload className="mr-2 h-4 w-4" aria-hidden="true" />
+                      Enviar
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          }
+        />
+      ) : (
+        list
       )}
-
-      <div>
-        {loading ? (
-          <p className="text-muted-foreground">Carregando…</p>
-        ) : items.length === 0 ? (
-          <p className="text-muted-foreground">Nenhum documento publicado.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {items.map((d) => (
-              <li key={d.id}>
-                <Card>
-                  <CardContent className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{d.title}</p>
-                      <p className="text-xs text-muted-foreground">{TYPE_LABELS[d.type]}</p>
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDownload(d)}
-                      >
-                        <Download className="mr-1 h-4 w-4" aria-hidden="true" />
-                        Baixar
-                      </Button>
-                      {canManage && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Excluir ${d.title}`}
-                          onClick={() => handleDelete(d.id)}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </Page>
   );
 }

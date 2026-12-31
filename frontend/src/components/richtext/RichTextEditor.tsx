@@ -10,7 +10,7 @@ interface Props {
 }
 
 const BTN =
-  'inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-border ' +
+  'inline-flex h-11 min-w-11 lg:h-9 lg:min-w-9 items-center justify-center rounded-md border border-border ' +
   'text-sm hover:bg-accent data-[active=true]:bg-accent data-[active=true]:text-accent-foreground';
 
 /** Editor rich text mínimo (negrito, itálico, listas, link). Emite HTML em onChange. */

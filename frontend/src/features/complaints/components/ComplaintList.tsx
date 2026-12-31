@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { DataList, type Column } from '@/components/list/DataList';
 import { formatInstantBR } from '@/lib/date';
 import { useListLocation } from '@/lib/useBackTo';
@@ -32,6 +32,7 @@ export function ComplaintList<T>({
   photoPath,
 }: Props<T>) {
   const from = useListLocation();
+  const navigate = useNavigate();
   const to = (row: T) => `${basePath}/${complaintOf(row).id}`;
 
   const columns: Column<T>[] = [
@@ -102,8 +103,7 @@ export function ComplaintList<T>({
       getKey={(row) => complaintOf(row).id}
       caption={caption}
       columns={columns}
-      rowTo={to}
-      rowState={{ from }}
+      onOpen={(row) => navigate(to(row), { state: { from } })}
       card={(row) => (
         <ComplaintCard c={complaintOf(row)} to={to(row)} meta={meta?.(row)} photoPath={photoPath} />
       )}

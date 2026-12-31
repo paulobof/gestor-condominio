@@ -261,7 +261,7 @@ export function ComplaintAdminDetailPage() {
     </div>
   );
   const forwarded = (c.status === 'FORWARDED' || c.status === 'RESOLVED') && (
-    <Card id="acoes" className="scroll-mt-4">
+    <Card id="acoes" tabIndex={-1} className="scroll-mt-4 outline-none">
       <CardHeader>
         <h2 className="text-lg font-semibold leading-none">Acompanhamento da síndica</h2>
       </CardHeader>

@@ -53,7 +53,7 @@ export function PageHeader({
 }: {
   title: ReactNode;
   description?: ReactNode;
-  accent?: 'red' | 'orange' | 'green' | 'blue';
+  accent?: 'red' | 'orange' | 'green' | 'blue' | 'ink';
   actions?: ReactNode;
 }) {
   return (
@@ -64,7 +64,10 @@ export function PageHeader({
             <span
               aria-hidden="true"
               className="inline-block h-6 w-1.5 shrink-0 rounded-full"
-              style={{ backgroundColor: `hsl(var(--brand-${accent}))` }}
+              style={{
+                // --brand-ink é preto fixo: sumiria no tema escuro.
+                backgroundColor: `hsl(var(--${accent === 'ink' ? 'foreground' : `brand-${accent}`}))`,
+              }}
             />
           )}
           {title}

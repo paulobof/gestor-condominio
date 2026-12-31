@@ -1,5 +1,4 @@
 import { Fragment, type MouseEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 
@@ -22,10 +21,10 @@ interface DataListProps<T> {
   columns: Column<T>[];
   /** Card (`<li>`) de cada item no celular e no tablet. */
   card: (row: T) => ReactNode;
-  /** Destino do clique na linha. O link de verdade fica na primeira coluna. */
-  rowTo?: (row: T) => string;
-  /** Estado de navegação do clique na linha (o mesmo do link). */
-  rowState?: unknown;
+  /** Clique em qualquer ponto livre da linha. O link de verdade fica na primeira coluna. */
+  onOpen?: (row: T) => void;
+  /** Conteúdo extra logo abaixo da linha (ex.: formulário de recusa). O card traz o seu. */
+  below?: (row: T) => ReactNode;
 }
 
 /** Lista em dois formatos: tabela no computador, cards no celular. */
@@ -35,11 +34,10 @@ export function DataList<T>({
   caption,
   columns,
   card,
-  rowTo,
-  rowState,
+  onOpen,
+  below,
 }: DataListProps<T>) {
   const desktop = useIsDesktop();
-  const navigate = useNavigate();
   if (rows.length === 0) return null;
 
   if (!desktop) {
@@ -54,9 +52,9 @@ export function DataList<T>({
 
   const openRow = (e: MouseEvent, row: T) => {
     // Link, botão e seleção de texto dentro da linha seguem funcionando normalmente.
-    if (!rowTo || (e.target as HTMLElement).closest('a,button,input')) return;
+    if (!onOpen || (e.target as HTMLElement).closest('a,button,input')) return;
     if (window.getSelection()?.toString()) return;
-    navigate(rowTo(row), { state: rowState });
+    onOpen(row);
   };
   const width = (c: Column<T>) => cn(c.wideOnly && 'hidden xl:table-cell', c.className);
 
@@ -81,29 +79,43 @@ export function DataList<T>({
           </tr>
         </thead>
         <tbody className="divide-y">
-          {rows.map((r) => (
-            <tr
-              key={getKey(r)}
-              onClick={(e) => openRow(e, r)}
-              className={cn('transition-colors hover:bg-muted/50', rowTo && 'cursor-pointer')}
-            >
-              {columns.map((c, i) =>
-                i === 0 ? (
-                  <th
-                    key={c.header}
-                    scope="row"
-                    className={cn('px-3 py-3 align-middle font-normal first:pl-4', width(c))}
-                  >
-                    {c.cell(r)}
-                  </th>
-                ) : (
-                  <td key={c.header} className={cn('px-3 py-3 align-middle last:pr-4', width(c))}>
-                    {c.cell(r)}
-                  </td>
-                )
-              )}
-            </tr>
-          ))}
+          {rows.map((r) => {
+            const extra = below?.(r);
+            return (
+              <Fragment key={getKey(r)}>
+                <tr
+                  onClick={(e) => openRow(e, r)}
+                  className={cn('transition-colors hover:bg-muted/50', onOpen && 'cursor-pointer')}
+                >
+                  {columns.map((c, i) =>
+                    i === 0 ? (
+                      <th
+                        key={c.header}
+                        scope="row"
+                        className={cn('px-3 py-3 align-middle font-normal first:pl-4', width(c))}
+                      >
+                        {c.cell(r)}
+                      </th>
+                    ) : (
+                      <td
+                        key={c.header}
+                        className={cn('px-3 py-3 align-middle last:pr-4', width(c))}
+                      >
+                        {c.cell(r)}
+                      </td>
+                    )
+                  )}
+                </tr>
+                {extra && (
+                  <tr>
+                    <td colSpan={columns.length} className="px-4 pb-4">
+                      {extra}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>

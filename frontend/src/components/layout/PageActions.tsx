@@ -18,5 +18,8 @@ export function MobileActionBar({ children }: { children: ReactNode }) {
 
 /** Leva a uma parte da mesma tela sem mexer no endereço nem no histórico (o "Voltar" segue certo). */
 export function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView();
+  const section = document.getElementById(id);
+  section?.scrollIntoView?.();
+  // Quem usa teclado ou leitor de tela também vai para lá.
+  section?.focus({ preventScroll: true });
 }

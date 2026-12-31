@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowUp, ArrowDown } from 'lucide-react';
 import { Page, PageHeader } from '@/components/layout/Page';
+import { EmptyState, ListSkeleton } from '@/components/list/ListStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/useAuth';
@@ -10,20 +11,9 @@ import {
   listAnnouncements,
   reorderAnnouncements,
   type Announcement,
-  type AnnouncementImportance,
 } from '../api/announcementsApi';
-
-const IMPORTANCE_COLOR: Record<AnnouncementImportance, string> = {
-  HIGH: 'hsl(var(--brand-red))',
-  MEDIUM: 'hsl(var(--brand-yellow))',
-  LOW: 'hsl(var(--brand-blue))',
-};
-
-const IMPORTANCE_LABEL: Record<AnnouncementImportance, string> = {
-  HIGH: 'Urgente',
-  MEDIUM: 'Importante',
-  LOW: 'Informativo',
-};
+import { ImportanceBadge } from '../components/ImportanceBadge';
+import { IMPORTANCE_COLOR } from '../components/importance';
 
 export function AnnouncementsListPage() {
   const { user } = useAuth();
@@ -73,9 +63,9 @@ export function AnnouncementsListPage() {
       />
 
       {loading ? (
-        <p className="text-muted-foreground">Carregando…</p>
+        <ListSkeleton />
       ) : items.length === 0 ? (
-        <p className="text-muted-foreground">Nenhum aviso.</p>
+        <EmptyState>Nenhum aviso.</EmptyState>
       ) : (
         <ul className="space-y-3">
           {items.map((a, idx) => (
@@ -85,21 +75,16 @@ export function AnnouncementsListPage() {
                 className="block flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Card
-                  className="h-full border-l-4 transition-colors hover:bg-accent"
+                  className="h-full border-l-4 transition-colors hover:bg-muted/50"
                   style={{ borderLeftColor: IMPORTANCE_COLOR[a.importance] }}
                 >
-                  <CardHeader>
-                    <div className="flex items-center justify-between gap-2">
+                  <CardHeader className="p-4 pb-2">
+                    <div className="flex flex-col-reverse items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <CardTitle className="text-base">{a.title}</CardTitle>
-                      <span
-                        className="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium text-white"
-                        style={{ backgroundColor: IMPORTANCE_COLOR[a.importance] }}
-                      >
-                        {IMPORTANCE_LABEL[a.importance]}
-                      </span>
+                      <ImportanceBadge importance={a.importance} />
                     </div>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="p-4 pt-0">
                     <p className="line-clamp-2 text-sm text-muted-foreground">{a.body}</p>
                   </CardContent>
                 </Card>

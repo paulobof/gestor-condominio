@@ -611,7 +611,7 @@ export function RecommendationFormPage() {
                       aria-label={`Abre em ${label}`}
                       value={hours[day].opensAt}
                       onChange={(e) => setHourField(day, 'opensAt', e.target.value)}
-                      className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                      className="h-11 rounded-md border border-input bg-background px-2 text-sm"
                     />
                     <span className="text-sm">–</span>
                     <input
@@ -619,7 +619,7 @@ export function RecommendationFormPage() {
                       aria-label={`Fecha em ${label}`}
                       value={hours[day].closesAt}
                       onChange={(e) => setHourField(day, 'closesAt', e.target.value)}
-                      className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                      className="h-11 rounded-md border border-input bg-background px-2 text-sm"
                     />
                     <input
                       type="text"
@@ -627,7 +627,7 @@ export function RecommendationFormPage() {
                       placeholder="Obs."
                       value={hours[day].notes}
                       onChange={(e) => setHourField(day, 'notes', e.target.value)}
-                      className="h-10 min-w-[6rem] flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                      className="h-11 min-w-[6rem] flex-1 rounded-md border border-input bg-background px-2 text-sm"
                     />
                   </div>
                 ))}

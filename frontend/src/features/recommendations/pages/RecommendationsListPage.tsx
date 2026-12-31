@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/features/auth/useAuth';
 import { Page, PageHeader } from '@/components/layout/Page';
+import { EmptyState, ListSkeleton } from '@/components/list/ListStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -162,11 +163,11 @@ export function RecommendationsListPage() {
       </div>
 
       {loading ? (
-        <p className="text-muted-foreground">Carregando…</p>
+        <ListSkeleton rows={3} />
       ) : items.length === 0 ? (
-        <p className="text-muted-foreground">Nenhuma indicação.</p>
+        <EmptyState>Nenhuma indicação.</EmptyState>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {items.map((r) => {
             const average = formatAverageRating(r);
             return (
@@ -175,11 +176,11 @@ export function RecommendationsListPage() {
                   to={`/indicacoes/${r.id}`}
                   className="block h-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
-                  <Card className="h-full transition-colors hover:bg-accent">
-                    <CardHeader>
+                  <Card className="h-full transition-colors hover:bg-muted/50">
+                    <CardHeader className="p-4 pb-2">
                       <CardTitle className="text-base">{r.serviceName}</CardTitle>
                     </CardHeader>
-                    <CardContent className="space-y-2">
+                    <CardContent className="space-y-2 p-4 pt-0">
                       {r.professionalName && (
                         <p className="text-sm text-muted-foreground">{r.professionalName}</p>
                       )}
@@ -192,7 +193,7 @@ export function RecommendationsListPage() {
                           <span className="text-sm text-muted-foreground">Sem avaliações</span>
                         )}
                         {r.isResident && (
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-foreground">
                             Mora aqui
                           </span>
                         )}

@@ -5,8 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import br.com.condominio.feature.complaint.ComplaintException;
+import br.com.condominio.feature.complaint.DispatchChannel;
 import br.com.condominio.feature.complaint.batch.dto.BatchPreview;
 import br.com.condominio.feature.complaint.batch.dto.ComplaintBatchView;
+import br.com.condominio.feature.complaint.email.EmailDraft;
 import br.com.condominio.shared.security.JwtAuthenticationConverter;
 import br.com.condominio.shared.security.JwtService;
 import br.com.condominio.shared.security.SecurityConfig;
@@ -52,21 +54,26 @@ class ComplaintBatchControllerWebTest {
   @Test
   void preview_returnsText() throws Exception {
     UUID id = UUID.randomUUID();
-    when(service.preview(List.of(id))).thenReturn(new BatchPreview("Reclamações — X", 1));
+    when(service.preview(List.of(id)))
+        .thenReturn(new BatchPreview("Reclamações — X", 1, new EmailDraft("Assunto", "Corpo")));
     mvc.perform(
             post("/api/admin/complaints/batches/preview")
                 .with(MockAuth.user(UID, PERM))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"ids\":[\"" + id + "\"]}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.text").value("Reclamações — X"));
+        .andExpect(jsonPath("$.text").value("Reclamações — X"))
+        .andExpect(jsonPath("$.email.subject").value("Assunto"))
+        .andExpect(jsonPath("$.email.body").value("Corpo"));
   }
 
   @Test
   void create_returns201_andPassesActor() throws Exception {
     UUID id = UUID.randomUUID();
-    when(service.create(List.of(id), null, UID))
-        .thenReturn(new ComplaintBatchView(UUID.randomUUID(), Instant.now(), "Ana", 1, "t"));
+    when(service.create(List.of(id), null, UID, DispatchChannel.OTHER))
+        .thenReturn(
+            new ComplaintBatchView(
+                UUID.randomUUID(), Instant.now(), "Ana", 1, "t", DispatchChannel.OTHER));
     mvc.perform(
             post("/api/admin/complaints/batches")
                 .with(MockAuth.user(UID, PERM))
@@ -79,7 +86,7 @@ class ComplaintBatchControllerWebTest {
   @Test
   void create_conflict_is409() throws Exception {
     UUID id = UUID.randomUUID();
-    when(service.create(List.of(id), null, UID))
+    when(service.create(List.of(id), null, UID, DispatchChannel.OTHER))
         .thenThrow(new ComplaintException("INVALID_STATE", "Recarregue."));
     mvc.perform(
             post("/api/admin/complaints/batches")
@@ -92,7 +99,7 @@ class ComplaintBatchControllerWebTest {
   @Test
   void create_passesExpectedText_andStaleIs409() throws Exception {
     UUID id = UUID.randomUUID();
-    when(service.create(List.of(id), "texto copiado", UID))
+    when(service.create(List.of(id), "texto copiado", UID, DispatchChannel.OTHER))
         .thenThrow(new ComplaintException("BATCH_STALE", "Gere o texto de novo."));
     mvc.perform(
             post("/api/admin/complaints/batches")

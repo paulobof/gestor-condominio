@@ -1,10 +1,12 @@
 package br.com.condominio.feature.complaint.batch;
 
 import br.com.condominio.feature.complaint.*;
+import br.com.condominio.feature.complaint.DispatchChannel;
 import br.com.condominio.feature.complaint.batch.dto.BatchPreview;
 import br.com.condominio.feature.complaint.batch.dto.ComplaintBatchView;
 import br.com.condominio.feature.complaint.catalog.CatalogIndex;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
+import br.com.condominio.feature.complaint.email.ComplaintEmailRenderer;
 import br.com.condominio.feature.user.User;
 import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.time.Clock;
@@ -27,11 +29,14 @@ public class ComplaintBatchService {
   private final UserRepository users;
   private final Clock clock;
   private final ComplaintBatchTextRenderer renderer;
+  private final ComplaintEmailRenderer emails;
 
   @Transactional(readOnly = true)
   public BatchPreview preview(List<UUID> ids) {
     List<Complaint> list = loadReady(ids);
-    return new BatchPreview(render(list, today(clock.now())), list.size());
+    LocalDate today = today(clock.now());
+    String text = render(list, today);
+    return new BatchPreview(text, list.size(), emails.batch(today, list.size(), text));
   }
 
   /**
@@ -43,7 +48,8 @@ public class ComplaintBatchService {
    * editado depois do preview, o texto gravado divergiria do enviado — então recusa (409).
    */
   @Transactional
-  public ComplaintBatchView create(List<UUID> ids, String expectedText, UUID actor) {
+  public ComplaintBatchView create(
+      List<UUID> ids, String expectedText, UUID actor, DispatchChannel channel) {
     List<Complaint> list = loadReady(ids);
     Instant now = clock.now();
     String text = render(list, today(now));
@@ -53,9 +59,10 @@ public class ComplaintBatchService {
           "Alguma reclamação mudou depois que o texto foi gerado. Gere o texto de novo e copie antes"
               + " de confirmar.");
     }
-    ComplaintBatch batch = batches.save(ComplaintBatch.create(actor, now, text, list.size()));
+    ComplaintBatch batch =
+        batches.save(ComplaintBatch.create(actor, now, text, list.size(), channel));
     for (Complaint c : list) {
-      c.forward(actor, batch.getId(), now);
+      c.forward(actor, batch.getId(), now, channel);
       events.flush(c);
     }
     return view(batch, namesOf(Set.of(actor)));
@@ -122,6 +129,7 @@ public class ComplaintBatchService {
         b.getSentAt(),
         names.get(b.getSentByUserId()),
         b.getComplaintCount(),
-        b.getRenderedText());
+        b.getRenderedText(),
+        b.getChannel());
   }
 }

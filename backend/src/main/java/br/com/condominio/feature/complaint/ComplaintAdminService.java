@@ -230,6 +230,7 @@ public class ComplaintAdminService {
                       e.isOnBehalfOfSyndic(),
                       e.getFromValue(),
                       e.getToValue(),
+                      e.getChannel(),
                       e.getCreatedAt());
                 })
             .toList();

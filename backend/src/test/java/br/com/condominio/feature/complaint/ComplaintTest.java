@@ -129,7 +129,7 @@ class ComplaintTest {
     UUID batch = UUID.randomUUID();
     c.startReview(admin);
     c.markReady(admin);
-    c.forward(admin, batch, now);
+    c.forward(admin, batch, now, DispatchChannel.EMAIL);
     c.setDueDate(admin, today.plusDays(10), today);
     c.resolve(admin, "Pintado", now.plusSeconds(60));
 
@@ -185,7 +185,9 @@ class ComplaintTest {
   @Test
   void forward_onlyFromReady() {
     assertThatThrownBy(
-            () -> inStatus(ComplaintStatus.IN_REVIEW).forward(admin, UUID.randomUUID(), now))
+            () ->
+                inStatus(ComplaintStatus.IN_REVIEW)
+                    .forward(admin, UUID.randomUUID(), now, DispatchChannel.OTHER))
         .extracting("code")
         .isEqualTo("INVALID_STATE");
   }
@@ -434,12 +436,13 @@ class ComplaintTest {
   @Test
   void charge_onlyForwarded_recordsEventAndDate() {
     Complaint c = inStatus(ComplaintStatus.FORWARDED);
-    c.charge(admin, now);
+    c.charge(admin, now, DispatchChannel.EMAIL);
     assertThat(c.getLastChargedAt()).isEqualTo(now);
     assertThat(c.drainChanges())
         .extracting(ComplaintChange::kind)
         .containsExactly(ComplaintEventKind.CHARGED);
-    assertThatThrownBy(() -> inStatus(ComplaintStatus.RESOLVED).charge(admin, now))
+    assertThatThrownBy(
+            () -> inStatus(ComplaintStatus.RESOLVED).charge(admin, now, DispatchChannel.EMAIL))
         .extracting("code")
         .isEqualTo("INVALID_STATE");
   }
@@ -451,5 +454,16 @@ class ComplaintTest {
     assertThat(c.isVisibleTo(neighbor, unit, false, false)).isTrue();
     assertThat(c.isVisibleTo(neighbor, UUID.randomUUID(), false, true)).isFalse();
     assertThat(c.isSameUnit(unit)).isTrue();
+  }
+
+  @Test
+  void forwardAndCharge_recordTheChannel_otherChangesDoNot() {
+    Complaint c = inStatus(ComplaintStatus.READY);
+    c.forward(admin, UUID.randomUUID(), now, DispatchChannel.EMAIL);
+    c.charge(admin, now, DispatchChannel.WHATSAPP);
+    c.setDueDate(admin, today, today);
+    assertThat(c.drainChanges())
+        .extracting(ComplaintChange::channel)
+        .containsExactly(DispatchChannel.EMAIL, DispatchChannel.WHATSAPP, null);
   }
 }

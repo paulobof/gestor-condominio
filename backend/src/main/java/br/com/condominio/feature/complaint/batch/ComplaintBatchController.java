@@ -1,5 +1,6 @@
 package br.com.condominio.feature.complaint.batch;
 
+import br.com.condominio.feature.complaint.DispatchChannel;
 import br.com.condominio.feature.complaint.batch.dto.*;
 import br.com.condominio.shared.security.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
@@ -25,13 +26,14 @@ public class ComplaintBatchController {
     return service.preview(body.ids());
   }
 
+  /** A gestão entregou por fora do app (papel, conversa, outro canal). */
   @PostMapping
   @PreAuthorize(CAN)
   @ResponseStatus(HttpStatus.CREATED)
   public ComplaintBatchView create(
       @Valid @RequestBody BatchRequest body,
       @AuthenticationPrincipal AuthenticatedUserPrincipal me) {
-    return service.create(body.ids(), body.expectedText(), me.userId());
+    return service.create(body.ids(), body.expectedText(), me.userId(), DispatchChannel.OTHER);
   }
 
   @GetMapping

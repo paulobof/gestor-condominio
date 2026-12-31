@@ -87,6 +87,7 @@ class ComplaintAdminControllerWebTest {
                         false,
                         null,
                         "OPEN",
+                        null,
                         Instant.now()))));
     mvc.perform(get("/api/admin/complaints/{id}", CID).with(MockAuth.user(UID, PERM)))
         .andExpect(status().isOk())

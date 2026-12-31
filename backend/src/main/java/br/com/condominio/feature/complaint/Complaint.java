@@ -184,8 +184,17 @@ public class Complaint {
     rejectionReason = r;
   }
 
-  public void forward(UUID actor, UUID batchId, Instant now) {
-    transition(actor, ComplaintStatus.FORWARDED, ComplaintStatus.READY);
+  public void forward(UUID actor, UUID batchId, Instant now, DispatchChannel channel) {
+    requireStatus(ComplaintStatus.READY);
+    status = ComplaintStatus.FORWARDED;
+    changes.add(
+        new ComplaintChange(
+            ComplaintEventKind.STATUS_CHANGED,
+            actor,
+            ComplaintStatus.READY.name(),
+            ComplaintStatus.FORWARDED.name(),
+            false,
+            channel));
     this.batchId = batchId;
     this.forwardedAt = now;
   }
@@ -295,10 +304,10 @@ public class Complaint {
   }
 
   /** Cobrança enviada à síndica (o envio em si é do service). */
-  public void charge(UUID actor, Instant now) {
+  public void charge(UUID actor, Instant now, DispatchChannel channel) {
     requireStatus(ComplaintStatus.FORWARDED);
     lastChargedAt = now;
-    record(ComplaintEventKind.CHARGED, actor, null, null);
+    changes.add(new ComplaintChange(ComplaintEventKind.CHARGED, actor, null, null, false, channel));
   }
 
   public boolean isSameUnit(UUID unitId) {
@@ -403,7 +412,7 @@ public class Complaint {
 
   private void record(
       ComplaintEventKind kind, UUID actor, String from, String to, boolean onBehalf) {
-    changes.add(new ComplaintChange(kind, actor, from, to, onBehalf));
+    changes.add(new ComplaintChange(kind, actor, from, to, onBehalf, null));
   }
 
   private static ComplaintException invalidInput(String msg) {

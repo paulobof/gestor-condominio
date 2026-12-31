@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.complaint.*;
+import br.com.condominio.feature.complaint.DispatchChannel;
 import br.com.condominio.feature.complaint.batch.dto.BatchPreview;
 import br.com.condominio.feature.complaint.batch.dto.ComplaintBatchView;
 import br.com.condominio.feature.complaint.catalog.CatalogIndex;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
+import br.com.condominio.feature.complaint.email.ComplaintEmailRenderer;
 import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.time.Clock;
 import java.time.Instant;
@@ -43,7 +45,14 @@ class ComplaintBatchServiceTest {
     clock = mock(Clock.class);
     service =
         new ComplaintBatchService(
-            repo, batches, catalog, events, users, clock, new ComplaintBatchTextRenderer());
+            repo,
+            batches,
+            catalog,
+            events,
+            users,
+            clock,
+            new ComplaintBatchTextRenderer(),
+            new ComplaintEmailRenderer());
     when(clock.now()).thenReturn(now);
     when(catalog.index(any(), any(), any()))
         .thenReturn(new CatalogIndex(Map.of(), Map.of(), Map.of()));
@@ -94,7 +103,9 @@ class ComplaintBatchServiceTest {
     Complaint b = complaint(2, ComplaintStatus.READY);
     when(repo.findAllById(any())).thenReturn(List.of(a, b));
 
-    ComplaintBatchView view = service.create(List.of(a.getId(), b.getId(), a.getId()), null, admin);
+    ComplaintBatchView view =
+        service.create(
+            List.of(a.getId(), b.getId(), a.getId()), null, admin, DispatchChannel.OTHER);
 
     assertThat(view.complaintCount()).isEqualTo(2);
     assertThat(a.getStatus()).isEqualTo(ComplaintStatus.FORWARDED);
@@ -110,7 +121,10 @@ class ComplaintBatchServiceTest {
     Complaint rejected = complaint(2, ComplaintStatus.REJECTED);
     when(repo.findAllById(any())).thenReturn(List.of(a, rejected));
 
-    assertThatThrownBy(() -> service.create(List.of(a.getId(), rejected.getId()), null, admin))
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    List.of(a.getId(), rejected.getId()), null, admin, DispatchChannel.OTHER))
         .extracting("code")
         .isEqualTo("INVALID_STATE");
     assertThat(a.getStatus()).isEqualTo(ComplaintStatus.READY);
@@ -121,7 +135,10 @@ class ComplaintBatchServiceTest {
   void create_unknownId_isNotFound() {
     Complaint a = complaint(1, ComplaintStatus.READY);
     when(repo.findAllById(any())).thenReturn(List.of(a));
-    assertThatThrownBy(() -> service.create(List.of(a.getId(), UUID.randomUUID()), null, admin))
+    assertThatThrownBy(
+            () ->
+                service.create(
+                    List.of(a.getId(), UUID.randomUUID()), null, admin, DispatchChannel.OTHER))
         .extracting("code")
         .isEqualTo("NOT_FOUND");
   }
@@ -132,7 +149,8 @@ class ComplaintBatchServiceTest {
     when(repo.findAllById(any())).thenReturn(List.of(a));
     String shown = service.preview(List.of(a.getId())).text();
 
-    ComplaintBatchView view = service.create(List.of(a.getId()), shown, admin);
+    ComplaintBatchView view =
+        service.create(List.of(a.getId()), shown, admin, DispatchChannel.EMAIL);
 
     assertThat(view.renderedText()).isEqualTo(shown);
     assertThat(a.getStatus()).isEqualTo(ComplaintStatus.FORWARDED);
@@ -145,11 +163,30 @@ class ComplaintBatchServiceTest {
     String shown = service.preview(List.of(a.getId())).text();
     ReflectionTestUtils.setField(a, "description", "Descrição editada pelo admin");
 
-    assertThatThrownBy(() -> service.create(List.of(a.getId()), shown, admin))
+    assertThatThrownBy(
+            () -> service.create(List.of(a.getId()), shown, admin, DispatchChannel.EMAIL))
         .isInstanceOf(ComplaintException.class)
         .extracting("code")
         .isEqualTo("BATCH_STALE");
     assertThat(a.getStatus()).isEqualTo(ComplaintStatus.READY);
     verifyNoInteractions(batches, events);
+  }
+
+  @Test
+  void preview_bringsTheEmailWithTheSameText_andCreateRecordsTheChannel() {
+    Complaint a = complaint(1, ComplaintStatus.READY);
+    when(repo.findAllById(any())).thenReturn(List.of(a));
+    BatchPreview p = service.preview(List.of(a.getId()));
+    assertThat(p.email().subject())
+        .isEqualTo("Reclamações do condomínio — lote de 17/10/2026 (1 reclamação)");
+    assertThat(p.email().body()).contains(p.text());
+
+    ComplaintBatchView view =
+        service.create(List.of(a.getId()), p.text(), admin, DispatchChannel.EMAIL);
+
+    assertThat(view.channel()).isEqualTo(DispatchChannel.EMAIL);
+    assertThat(a.drainChanges())
+        .extracting(ComplaintChange::channel)
+        .containsExactly(DispatchChannel.EMAIL);
   }
 }

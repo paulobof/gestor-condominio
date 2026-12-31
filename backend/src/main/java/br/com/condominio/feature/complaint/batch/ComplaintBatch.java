@@ -1,5 +1,6 @@
 package br.com.condominio.feature.complaint.batch;
 
+import br.com.condominio.feature.complaint.DispatchChannel;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
@@ -34,18 +35,25 @@ public class ComplaintBatch {
   @Column(name = "complaint_count", nullable = false, updatable = false)
   private int complaintCount;
 
+  /** Nulo nos lotes anteriores à V56. */
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20, updatable = false)
+  private DispatchChannel channel;
+
   @Column(name = "created_at", insertable = false, updatable = false)
   private Instant createdAt;
 
   @Column(name = "deleted_at")
   private Instant deletedAt;
 
-  public static ComplaintBatch create(UUID sentBy, Instant sentAt, String text, int count) {
+  public static ComplaintBatch create(
+      UUID sentBy, Instant sentAt, String text, int count, DispatchChannel channel) {
     ComplaintBatch b = new ComplaintBatch();
     b.sentByUserId = sentBy;
     b.sentAt = sentAt;
     b.renderedText = text;
     b.complaintCount = count;
+    b.channel = channel;
     return b;
   }
 }

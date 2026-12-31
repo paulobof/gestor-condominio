@@ -8,10 +8,14 @@ import br.com.condominio.feature.complaint.ComplaintEventWriter;
 import br.com.condominio.feature.complaint.ComplaintException;
 import br.com.condominio.feature.complaint.ComplaintRepository;
 import br.com.condominio.feature.complaint.ComplaintStatus;
+import br.com.condominio.feature.complaint.DispatchChannel;
 import br.com.condominio.feature.complaint.batch.ComplaintBatchService;
 import br.com.condominio.feature.complaint.batch.dto.ComplaintBatchView;
 import br.com.condominio.feature.complaint.catalog.CatalogIndex;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
+import br.com.condominio.feature.complaint.email.ChargeLine;
+import br.com.condominio.feature.complaint.email.ComplaintEmailRenderer;
+import br.com.condominio.feature.complaint.email.EmailDraft;
 import br.com.condominio.feature.setting.AppSetting;
 import br.com.condominio.feature.setting.AppSettingRepository;
 import br.com.condominio.feature.whatsapp.WhatsAppTemplate;
@@ -34,9 +38,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Tudo o que a gestão manda para a síndica por WhatsApp: o lote de encaminhamento, as cobranças e o
- * alerta diário de prazo vencido. As mensagens só têm código, tipo/subtipo, local e prazo — nunca
- * autor nem unidade — e saem pelo outbox depois do commit ({@link SyndicWhatsAppListener}).
+ * O que a gestão leva à síndica: o lote de encaminhamento, as cobranças e o alerta diário de prazo
+ * vencido. Nunca com autor nem unidade. Por WhatsApp, o app envia pelo outbox depois do commit
+ * ({@link SyndicWhatsAppListener}). Por e-mail, o app só prepara o texto: quem envia é a gestão, da
+ * conta dela, e nada muda até ela confirmar.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,6 +63,8 @@ public class SyndicDispatchService {
   private final FrontendLinks links;
   private final AppSettingRepository settings;
   private final Clock clock;
+  private final SyndicEmailService emails;
+  private final ComplaintEmailRenderer emailRenderer;
 
   /**
    * "Enviar para a síndica": confirma o lote e envia o texto numa só transação. Lote desatualizado
@@ -65,11 +72,9 @@ public class SyndicDispatchService {
    */
   @Transactional
   public ComplaintBatchView sendBatch(List<UUID> ids, String expectedText, UUID actor) {
-    if (expectedText == null || expectedText.isBlank()) {
-      throw new ComplaintException("INVALID_INPUT", "Gere o texto do lote antes de enviar.");
-    }
+    requireText(expectedText);
     SyndicContact contact = contacts.require();
-    ComplaintBatchView batch = batches.create(ids, expectedText, actor);
+    ComplaintBatchView batch = batches.create(ids, expectedText, actor, DispatchChannel.WHATSAPP);
     Map<String, Object> data = withLink(contact);
     data.put("text", batch.renderedText());
     publisher.publishEvent(
@@ -78,19 +83,76 @@ public class SyndicDispatchService {
   }
 
   /**
-   * "Cobrar síndica" (um item ou vários): só ENCAMINHADAS sem resposta ou com prazo vencido. Grava
-   * o evento CHARGED e a data da última cobrança em cada uma e envia uma mensagem só com a lista.
+   * "Já enviei, marcar como encaminhadas": confirma o lote que a gestão enviou por e-mail, com a
+   * mesma conferência do texto (409 BATCH_STALE se algo mudou depois de gerado).
+   */
+  @Transactional
+  public ComplaintBatchView confirmBatchByEmail(List<UUID> ids, String expectedText, UUID actor) {
+    requireText(expectedText);
+    emails.require();
+    return batches.create(ids, expectedText, actor, DispatchChannel.EMAIL);
+  }
+
+  /** E-mail de cobrança pronto para enviar. Não registra nada. */
+  @Transactional(readOnly = true)
+  public EmailDraft previewChargeEmail(List<UUID> ids) {
+    LocalDate today = today(clock.now());
+    return chargeEmail(loadChargeable(ids, today), today);
+  }
+
+  /**
+   * Registra a cobrança que a gestão enviou por e-mail. Se o texto enviado não corresponde mais às
+   * reclamações (409 CHARGE_STALE), nada é gravado.
+   */
+  @Transactional
+  public ChargeResult confirmChargeByEmail(List<UUID> ids, String expectedText, UUID actor) {
+    requireText(expectedText);
+    emails.require();
+    Instant now = clock.now();
+    LocalDate today = today(now);
+    List<Complaint> list = loadChargeable(ids, today);
+    if (!expectedText.equals(chargeEmail(list, today).body())) {
+      throw new ComplaintException(
+          "CHARGE_STALE",
+          "Alguma reclamação mudou depois que o e-mail de cobrança foi gerado. Confira o texto novo"
+              + " antes de confirmar.");
+    }
+    recordCharge(list, actor, now, DispatchChannel.EMAIL);
+    return new ChargeResult(list.size(), now);
+  }
+
+  /**
+   * "Cobrar síndica" por WhatsApp (um item ou vários): só ENCAMINHADAS sem resposta ou com prazo
+   * vencido. Grava o evento CHARGED e a data da última cobrança em cada uma e envia uma mensagem só
+   * com a lista.
    */
   @Transactional
   public ChargeResult charge(List<UUID> ids, UUID actor) {
     SyndicContact contact = contacts.require();
+    Instant now = clock.now();
+    List<Complaint> list = loadChargeable(ids, today(now));
+    recordCharge(list, actor, now, DispatchChannel.WHATSAPP);
+    Map<String, Object> data = withLink(contact);
+    data.put("items", itemLines(list));
+    publisher.publishEvent(
+        new SyndicMessage(contact.phone(), WhatsAppTemplate.COMPLAINT_SYNDIC_CHARGE, data));
+    return new ChargeResult(list.size(), now);
+  }
+
+  private void recordCharge(
+      List<Complaint> list, UUID actor, Instant now, DispatchChannel channel) {
+    for (Complaint c : list) {
+      c.charge(actor, now, channel);
+      events.flush(c);
+    }
+  }
+
+  private List<Complaint> loadChargeable(List<UUID> ids, LocalDate today) {
     Set<UUID> distinct = new LinkedHashSet<>(ids);
     List<Complaint> list = repo.findAllById(distinct);
     if (list.size() != distinct.size()) {
       throw new ComplaintException("NOT_FOUND", "Alguma reclamação não foi encontrada.");
     }
-    Instant now = clock.now();
-    LocalDate today = today(now);
     for (Complaint c : list) {
       if (!isChargeable(c, today)) {
         throw new ComplaintException(
@@ -101,15 +163,32 @@ public class SyndicDispatchService {
                 + " vencido).");
       }
     }
-    for (Complaint c : list) {
-      c.charge(actor, now);
-      events.flush(c);
+    return list;
+  }
+
+  private EmailDraft chargeEmail(List<Complaint> list, LocalDate today) {
+    CatalogIndex idx = indexOf(list);
+    return emailRenderer.charge(
+        today,
+        list.stream()
+            .map(
+                c ->
+                    new ChargeLine(
+                        c.getCode() == null ? 0 : c.getCode(),
+                        idx.typeName(c.getTypeId()),
+                        idx.subtypeName(c.getSubtypeId()),
+                        idx.locationName(c.getLocationId()),
+                        c.getLocationDetail(),
+                        c.getDescription(),
+                        c.getForwardedAt() == null ? null : today(c.getForwardedAt()),
+                        c.getDueDate()))
+            .toList());
+  }
+
+  private static void requireText(String expectedText) {
+    if (expectedText == null || expectedText.isBlank()) {
+      throw new ComplaintException("INVALID_INPUT", "Gere o texto antes de enviar.");
     }
-    Map<String, Object> data = withLink(contact);
-    data.put("items", itemLines(list));
-    publisher.publishEvent(
-        new SyndicMessage(contact.phone(), WhatsAppTemplate.COMPLAINT_SYNDIC_CHARGE, data));
-    return new ChargeResult(list.size(), now);
   }
 
   /** Encaminhada sem resposta da síndica, ou com prazo já vencido. */
@@ -162,11 +241,7 @@ public class SyndicDispatchService {
 
   /** Uma linha por reclamação: "• #12 · Tipo / Subtipo · Local (detalhe) · prazo dd/MM/yyyy". */
   String itemLines(List<Complaint> list) {
-    CatalogIndex idx =
-        catalog.index(
-            list.stream().map(Complaint::getTypeId).collect(Collectors.toSet()),
-            list.stream().map(Complaint::getSubtypeId).collect(Collectors.toSet()),
-            list.stream().map(Complaint::getLocationId).collect(Collectors.toSet()));
+    CatalogIndex idx = indexOf(list);
     return list.stream()
         .map(
             c -> {
@@ -188,6 +263,13 @@ public class SyndicDispatchService {
               return sb.toString();
             })
         .collect(Collectors.joining("\n"));
+  }
+
+  private CatalogIndex indexOf(List<Complaint> list) {
+    return catalog.index(
+        list.stream().map(Complaint::getTypeId).collect(Collectors.toSet()),
+        list.stream().map(Complaint::getSubtypeId).collect(Collectors.toSet()),
+        list.stream().map(Complaint::getLocationId).collect(Collectors.toSet()));
   }
 
   /** A síndica que usa o app recebe o link da tela dela; o número avulso, não. */

@@ -226,7 +226,7 @@ class ComplaintAdminServiceTest {
 
   private ComplaintChange moved(ComplaintStatus from, ComplaintStatus to) {
     return new ComplaintChange(
-        ComplaintEventKind.STATUS_CHANGED, admin, from.name(), to.name(), false);
+        ComplaintEventKind.STATUS_CHANGED, admin, from.name(), to.name(), false, null);
   }
 
   private ComplaintChange reopened() {
@@ -235,7 +235,8 @@ class ComplaintAdminServiceTest {
         author,
         ComplaintStatus.RESOLVED.name(),
         ComplaintStatus.OPEN.name(),
-        false);
+        false,
+        null);
   }
 
   @Test

@@ -13,6 +13,7 @@ import br.com.condominio.feature.complaint.batch.ComplaintBatchService;
 import br.com.condominio.feature.complaint.batch.dto.ComplaintBatchView;
 import br.com.condominio.feature.complaint.catalog.CatalogIndex;
 import br.com.condominio.feature.complaint.catalog.ComplaintCatalogService;
+import br.com.condominio.feature.complaint.email.ComplaintEmailRenderer;
 import br.com.condominio.feature.setting.AppSetting;
 import br.com.condominio.feature.setting.AppSettingRepository;
 import br.com.condominio.feature.whatsapp.WhatsAppTemplate;
@@ -38,6 +39,7 @@ class SyndicDispatchServiceTest {
   private ApplicationEventPublisher publisher;
   private ActivityNotifier activity;
   private AppSettingRepository settings;
+  private SyndicEmailService emails;
   private SyndicDispatchService service;
 
   private final UUID admin = UUID.randomUUID();
@@ -58,6 +60,7 @@ class SyndicDispatchServiceTest {
     activity = mock(ActivityNotifier.class);
     FrontendLinks links = mock(FrontendLinks.class);
     settings = mock(AppSettingRepository.class);
+    emails = mock(SyndicEmailService.class);
     Clock clock = mock(Clock.class);
     when(clock.now()).thenReturn(now);
     when(links.syndicComplaints()).thenReturn("https://app/sindica/reclamacoes");
@@ -69,7 +72,18 @@ class SyndicDispatchServiceTest {
     when(catalog.index(any(), any(), any())).thenReturn(idx);
     service =
         new SyndicDispatchService(
-            repo, batches, contacts, catalog, events, publisher, activity, links, settings, clock);
+            repo,
+            batches,
+            contacts,
+            catalog,
+            events,
+            publisher,
+            activity,
+            links,
+            settings,
+            clock,
+            emails,
+            new ComplaintEmailRenderer());
   }
 
   private Complaint complaint(long code, ComplaintStatus status, LocalDate due, String response) {
@@ -104,8 +118,10 @@ class SyndicDispatchServiceTest {
   void sendBatch_confirmsBatchAndPublishesText_withLinkForAppUser() {
     when(contacts.require()).thenReturn(userContact);
     List<UUID> ids = List.of(UUID.randomUUID());
-    when(batches.create(ids, "TEXTO", admin))
-        .thenReturn(new ComplaintBatchView(UUID.randomUUID(), now, "Gestor", 1, "TEXTO"));
+    when(batches.create(ids, "TEXTO", admin, DispatchChannel.WHATSAPP))
+        .thenReturn(
+            new ComplaintBatchView(
+                UUID.randomUUID(), now, "Gestor", 1, "TEXTO", DispatchChannel.WHATSAPP));
     service.sendBatch(ids, "TEXTO", admin);
     SyndicMessage m = published();
     assertThat(m.phone()).isEqualTo("11988887777");
@@ -119,8 +135,10 @@ class SyndicDispatchServiceTest {
   void sendBatch_settingNumber_hasNoLink() {
     when(contacts.require())
         .thenReturn(new SyndicContact(SyndicContact.Source.SETTING, "11977776666"));
-    when(batches.create(any(), any(), any()))
-        .thenReturn(new ComplaintBatchView(UUID.randomUUID(), now, "Gestor", 1, "TEXTO"));
+    when(batches.create(any(), any(), any(), any()))
+        .thenReturn(
+            new ComplaintBatchView(
+                UUID.randomUUID(), now, "Gestor", 1, "TEXTO", DispatchChannel.WHATSAPP));
     service.sendBatch(List.of(UUID.randomUUID()), "TEXTO", admin);
     assertThat(published().data()).doesNotContainKey("link");
   }
@@ -128,7 +146,7 @@ class SyndicDispatchServiceTest {
   @Test
   void sendBatch_stale_publishesNothing() {
     when(contacts.require()).thenReturn(userContact);
-    when(batches.create(any(), any(), any()))
+    when(batches.create(any(), any(), any(), any()))
         .thenThrow(new ComplaintException("BATCH_STALE", "mudou"));
     assertThatThrownBy(() -> service.sendBatch(List.of(UUID.randomUUID()), "VELHO", admin))
         .extracting("code")
@@ -248,5 +266,72 @@ class SyndicDispatchServiceTest {
     verify(settings).saveAndFlush(any());
     verify(activity).notify(eq(ActivityAction.ALERT), any(), eq("#7"), eq(null), any());
     verifyNoInteractions(publisher);
+  }
+
+  // --- e-mail (a gestão envia da conta dela; o app só prepara e registra) ---
+
+  @Test
+  void confirmBatchByEmail_recordsEmailChannel_andSendsNothing() {
+    List<UUID> ids = List.of(UUID.randomUUID());
+    ComplaintBatchView view =
+        new ComplaintBatchView(UUID.randomUUID(), now, "Gestor", 1, "TEXTO", DispatchChannel.EMAIL);
+    when(batches.create(ids, "TEXTO", admin, DispatchChannel.EMAIL)).thenReturn(view);
+    assertThat(service.confirmBatchByEmail(ids, "TEXTO", admin)).isEqualTo(view);
+    verifyNoInteractions(publisher, contacts, activity);
+  }
+
+  @Test
+  void confirmBatchByEmail_withoutTextOrRecipient_recordsNothing() {
+    List<UUID> ids = List.of(UUID.randomUUID());
+    assertThatThrownBy(() -> service.confirmBatchByEmail(ids, " ", admin))
+        .extracting("code")
+        .isEqualTo("INVALID_INPUT");
+    doThrow(new ComplaintException("NO_SYNDIC_EMAIL", "x")).when(emails).require();
+    assertThatThrownBy(() -> service.confirmBatchByEmail(ids, "TEXTO", admin))
+        .extracting("code")
+        .isEqualTo("NO_SYNDIC_EMAIL");
+    verifyNoInteractions(batches);
+  }
+
+  @Test
+  void chargeEmail_previewRecordsNothing_confirmRecordsDateAndChannel() {
+    Complaint a = complaint(12, ComplaintStatus.FORWARDED, null, null);
+    when(repo.findAllById(any())).thenReturn(List.of(a));
+    List<UUID> ids = List.of(a.getId());
+
+    String body = service.previewChargeEmail(ids).body();
+    assertThat(body).contains("#12").contains("Parede descascando");
+    assertThat(a.getLastChargedAt()).isNull();
+    verifyNoInteractions(events);
+
+    assertThat(service.confirmChargeByEmail(ids, body, admin).count()).isEqualTo(1);
+    assertThat(a.getLastChargedAt()).isEqualTo(now);
+    assertThat(a.drainChanges())
+        .extracting(ComplaintChange::channel)
+        .containsExactly(DispatchChannel.EMAIL);
+    verifyNoInteractions(publisher, contacts);
+  }
+
+  @Test
+  void confirmChargeByEmail_changedSincePreview_isStale_andRecordsNothing() {
+    Complaint a = complaint(12, ComplaintStatus.FORWARDED, null, null);
+    when(repo.findAllById(any())).thenReturn(List.of(a));
+    List<UUID> ids = List.of(a.getId());
+    String body = service.previewChargeEmail(ids).body();
+    ReflectionTestUtils.setField(a, "dueDate", today.plusDays(3));
+    assertThatThrownBy(() -> service.confirmChargeByEmail(ids, body, admin))
+        .extracting("code")
+        .isEqualTo("CHARGE_STALE");
+    assertThat(a.getLastChargedAt()).isNull();
+    verifyNoInteractions(events);
+  }
+
+  @Test
+  void chargeEmail_answeredWithinDeadlineOrResolved_isInvalid() {
+    Complaint answered = complaint(15, ComplaintStatus.FORWARDED, today, "Pintor amanhã");
+    when(repo.findAllById(any())).thenReturn(List.of(answered));
+    assertThatThrownBy(() -> service.previewChargeEmail(List.of(answered.getId())))
+        .extracting("code")
+        .isEqualTo("INVALID_STATE");
   }
 }

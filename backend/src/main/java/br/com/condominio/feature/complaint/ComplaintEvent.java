@@ -37,6 +37,11 @@ public class ComplaintEvent {
   @Column(name = "on_behalf_of_syndic", nullable = false, updatable = false)
   private boolean onBehalfOfSyndic;
 
+  /** Só em encaminhada e cobrança; nulo no resto e no que é anterior à V56. */
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20, updatable = false)
+  private DispatchChannel channel;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -49,6 +54,7 @@ public class ComplaintEvent {
     e.fromValue = ch.fromValue();
     e.toValue = ch.toValue();
     e.onBehalfOfSyndic = ch.onBehalfOfSyndic();
+    e.channel = ch.channel();
     return e;
   }
 }

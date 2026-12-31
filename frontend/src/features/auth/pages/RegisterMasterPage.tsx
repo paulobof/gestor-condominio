@@ -95,7 +95,7 @@ export function RegisterMasterPage() {
         </CardHeader>
         <CardContent className="space-y-6">
           <section>
-            <h3 className="font-semibold mb-3">1. Sua unidade</h3>
+            <h2 className="font-semibold mb-3">1. Sua unidade</h2>
             <UnitSelector
               value={unitCode}
               onChange={(c, h) => {
@@ -105,8 +105,8 @@ export function RegisterMasterPage() {
             />
           </section>
           <section className="space-y-3">
-            <h3 className="font-semibold">2. Seus dados</h3>
-            <div className="grid grid-cols-2 gap-3">
+            <h2 className="font-semibold">2. Seus dados</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <Label htmlFor="fullName">Nome completo</Label>
                 <Input
@@ -136,7 +136,7 @@ export function RegisterMasterPage() {
                 <Label htmlFor="phone">Telefone (WhatsApp)</Label>
                 <PhoneInput id="phone" value={phone} onChange={setPhone} />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <Label htmlFor="password">Senha</Label>
                 <PasswordInput
                   id="password"
@@ -145,7 +145,7 @@ export function RegisterMasterPage() {
                 />
                 <PasswordChecklist value={password} />
               </div>
-              <div className="col-span-2">
+              <div className="sm:col-span-2">
                 <Label htmlFor="confirmPassword">Confirmar senha</Label>
                 <PasswordInput
                   id="confirmPassword"
@@ -158,9 +158,10 @@ export function RegisterMasterPage() {
                 )}
               </div>
             </div>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
               <input
                 type="checkbox"
+                className="h-5 w-5 shrink-0 accent-primary"
                 checked={whatsappOptIn}
                 onChange={(e) => setWhatsappOptIn(e.target.checked)}
               />
@@ -168,7 +169,7 @@ export function RegisterMasterPage() {
             </label>
           </section>
           <section>
-            <h3 className="font-semibold mb-3">3. Termo de privacidade</h3>
+            <h2 className="font-semibold mb-3">3. Termo de privacidade</h2>
             <ConsentBox
               accepted={!!consentVersion}
               onChange={(a, v) => setConsentVersion(a ? v : null)}

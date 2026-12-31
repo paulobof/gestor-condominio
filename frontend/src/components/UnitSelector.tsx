@@ -31,9 +31,10 @@ export function UnitSelector({ value, onChange }: Props) {
   return (
     <div className="grid grid-cols-3 gap-3">
       <div>
-        <Label>Torre</Label>
+        <Label htmlFor="unit-tower">Torre</Label>
         <select
-          className="w-full rounded-md border border-input bg-background px-3 py-2"
+          id="unit-tower"
+          className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           value={tower}
           onChange={(e) => setTower(e.target.value)}
         >
@@ -46,9 +47,10 @@ export function UnitSelector({ value, onChange }: Props) {
         </select>
       </div>
       <div>
-        <Label>Andar</Label>
+        <Label htmlFor="unit-floor">Andar</Label>
         <select
-          className="w-full rounded-md border border-input bg-background px-3 py-2"
+          id="unit-floor"
+          className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           value={floor}
           onChange={(e) => setFloor(e.target.value ? parseInt(e.target.value, 10) : '')}
         >
@@ -61,9 +63,10 @@ export function UnitSelector({ value, onChange }: Props) {
         </select>
       </div>
       <div>
-        <Label>Apto</Label>
+        <Label htmlFor="unit-position">Apto</Label>
         <select
-          className="w-full rounded-md border border-input bg-background px-3 py-2"
+          id="unit-position"
+          className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           value={position}
           onChange={(e) => setPosition(e.target.value ? parseInt(e.target.value, 10) : '')}
         >

@@ -137,20 +137,23 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           Entrar com biometria
         </Button>
       )}
-      <div className="space-y-1 text-center text-sm">
+      <div className="flex flex-col items-center text-sm">
         <Link
           to="/forgot-password"
-          className="block text-muted-foreground hover:text-foreground underline"
+          className="inline-flex min-h-[44px] items-center rounded px-2 text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Esqueci minha senha
         </Link>
         <Link
           to="/register-master"
-          className="block text-muted-foreground hover:text-foreground underline"
+          className="inline-flex min-h-[44px] items-center rounded px-2 text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Primeiro acesso? Cadastre-se
         </Link>
-        <Link to="/sobre" className="block text-muted-foreground hover:text-foreground underline">
+        <Link
+          to="/sobre"
+          className="inline-flex min-h-[44px] items-center rounded px-2 text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           O que é este aplicativo?
         </Link>
       </div>

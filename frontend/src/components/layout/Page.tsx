@@ -12,8 +12,8 @@ import { cn } from '@/lib/utils';
 export type PageVariant = 'list' | 'detail' | 'form' | 'reading';
 
 const WIDTH: Record<PageVariant, string> = {
-  list: 'max-w-6xl',
-  detail: 'max-w-6xl',
+  list: 'max-w-7xl',
+  detail: 'max-w-7xl',
   form: 'max-w-2xl',
   reading: 'max-w-3xl',
 };

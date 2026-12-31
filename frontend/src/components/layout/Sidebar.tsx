@@ -56,11 +56,17 @@ function ItemLink({ item, active, nested, onNavigate }: ItemLinkProps) {
         'flex min-h-[44px] items-center rounded-lg text-sm font-medium transition-colors',
         nested ? 'gap-2 px-2' : 'gap-3 px-3',
         active
-          ? 'font-semibold hover:bg-transparent'
+          ? 'font-semibold text-foreground hover:bg-transparent'
           : 'text-foreground hover:bg-accent hover:text-accent-foreground',
       ].join(' ')}
+      // A cor da área fica no fundo, na barra e no ícone; no texto ela não teria contraste.
       style={
-        active ? { backgroundColor: hsl(item.brand, 0.12), color: hsl(item.brand) } : undefined
+        active
+          ? {
+              backgroundColor: hsl(item.brand, 0.12),
+              boxShadow: `inset 3px 0 0 ${hsl(item.brand)}`,
+            }
+          : undefined
       }
     >
       <Icon

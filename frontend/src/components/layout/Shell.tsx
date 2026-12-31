@@ -52,7 +52,7 @@ export function Shell() {
 
               <Link
                 to="/"
-                className="flex items-center gap-2.5"
+                className="flex min-h-[44px] items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Início — HELBOR TRILOGY HOME"
               >
                 <img

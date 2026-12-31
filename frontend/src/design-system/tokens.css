@@ -13,24 +13,25 @@
 @tailwind utilities;
 
 @layer base {
+  /* Pares texto/fundo medidos: todos >= 4.5:1 nos dois temas (WCAG AA). */
   :root {
     --background: 0 0% 100%;
     --foreground: 222 47% 11%;
     --card: 210 20% 98%;
     --card-foreground: 222 47% 11%;
-    --primary: 210 78% 47%;
+    --primary: 210 78% 45%;
     --primary-foreground: 0 0% 100%;
     --accent: 42 90% 54%;
     --accent-foreground: 222 47% 11%;
     --info: 188 75% 45%;
     --success: 82 56% 49%;
     --warning: 42 90% 54%;
-    --destructive: 354 75% 56%;
+    --destructive: 354 75% 50%;
     --destructive-foreground: 0 0% 100%;
     --muted: 210 16% 93%;
-    --muted-foreground: 215 16% 47%;
+    --muted-foreground: 215 16% 42%;
     --border: 214 32% 91%;
-    --ring: 210 78% 47%;
+    --ring: 210 78% 45%;
     --radius: 0.75rem;
 
     /* Marca HELBOR TRILOGY HOME — preto do wordmark + as cores do losango.
@@ -44,19 +45,21 @@
   }
 
   .dark {
+    /* Controles nativos (calendário, rolagem, seletor) acompanham o tema. */
+    color-scheme: dark;
     --background: 0 0% 6%;
     --foreground: 0 0% 96%;
     --card: 0 0% 10%;
     --card-foreground: 0 0% 96%;
     --primary: 210 78% 60%;
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 222 47% 11%;
     --accent: 42 90% 54%;
     --accent-foreground: 222 47% 11%;
     --info: 188 75% 45%;
     --success: 82 56% 49%;
     --warning: 42 90% 54%;
-    --destructive: 354 75% 56%;
-    --destructive-foreground: 0 0% 100%;
+    --destructive: 354 80% 68%;
+    --destructive-foreground: 222 47% 11%;
     --muted: 0 0% 16%;
     --muted-foreground: 0 0% 65%;
     --border: 0 0% 18%;
@@ -81,5 +84,25 @@
   h5,
   h6 {
     @apply font-heading;
+  }
+}
+
+/* Abaixo de 16px o Safari do iPhone amplia a página ao tocar no campo. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

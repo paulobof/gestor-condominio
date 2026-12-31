@@ -27,6 +27,16 @@ export function formatInstantBR(value: string | null | undefined): string {
   return formatInTimeZone(value, 'America/Sao_Paulo', 'dd/MM/yyyy');
 }
 
+/** Como `formatInstantBR`, com a hora: `04/12/2026 às 14:15`. */
+export function formatInstantTimeBR(value: string): string {
+  return formatInTimeZone(value, 'America/Sao_Paulo', "dd/MM/yyyy 'às' HH:mm");
+}
+
+/** Dias de calendário entre duas datas ISO (`yyyy-MM-dd`): negativo se `to` já passou. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
 /** Hoje (`yyyy-MM-dd`) no fuso America/Sao_Paulo — para comparar com `LocalDate` do backend. */
 export function todayIsoSP(now: Date = new Date()): string {
   return formatInTimeZone(now, 'America/Sao_Paulo', 'yyyy-MM-dd');

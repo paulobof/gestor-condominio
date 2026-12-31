@@ -12,7 +12,7 @@ describe('Page', () => {
     const root = container.firstElementChild as HTMLElement;
     expect(root.tagName).toBe('DIV');
     expect(root.className).not.toContain('mx-auto');
-    expect(root.className).toContain('max-w-6xl');
+    expect(root.className).toContain('max-w-7xl');
     expect(screen.queryByRole('main')).not.toBeInTheDocument();
   });
 

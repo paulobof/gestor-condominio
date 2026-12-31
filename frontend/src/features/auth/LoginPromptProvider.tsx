@@ -5,12 +5,20 @@ import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LoginForm } from './LoginForm';
 
-interface LoginPromptState {
+interface LoginPromptOptions {
+  reason?: string;
+  /** Para onde ir depois de entrar: use quando o clique era para abrir uma área com cadeado. */
+  destination?: string;
   /**
-   * Pede a entrada sem tirar a pessoa da página. `destination` é para onde ir depois de entrar —
-   * use quando o clique era para abrir uma área com cadeado.
+   * Rota em que o popup deve aparecer, quando o pedido vem junto com um redirecionamento. Ele abre
+   * ao chegar lá, não importa se a troca de rota acontece antes ou depois do pedido.
    */
-  promptLogin: (options?: { reason?: string; destination?: string }) => void;
+  onPath?: string;
+}
+
+interface LoginPromptState {
+  /** Pede a entrada sem tirar a pessoa da página. */
+  promptLogin: (options?: LoginPromptOptions) => void;
 }
 
 export const LoginPromptContext = createContext<LoginPromptState | null>(null);
@@ -23,31 +31,22 @@ export const LoginPromptContext = createContext<LoginPromptState | null>(null);
 export function LoginPromptProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<string | null>(null);
-  const destinationRef = useRef<string | null>(null);
+  const [request, setRequest] = useState<LoginPromptOptions | null>(null);
+  const open = request !== null && (request.onPath ?? pathname) === pathname;
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  const promptLogin = useCallback((options?: { reason?: string; destination?: string }) => {
-    setReason(options?.reason ?? null);
-    destinationRef.current = options?.destination ?? null;
-    setOpen(true);
-  }, []);
+  const promptLogin = useCallback((options?: LoginPromptOptions) => setRequest(options ?? {}), []);
 
-  const close = useCallback(() => {
-    setOpen(false);
-    setReason(null);
-    destinationRef.current = null;
-  }, []);
+  const close = useCallback(() => setRequest(null), []);
 
   // Mudou de rota (ex.: "Primeiro acesso", "Esqueci minha senha"): o popup não pode ficar por cima
-  // da nova página.
+  // da nova página. A exceção é a chegada à rota em que o próprio pedido mandou abrir.
   const previousPathRef = useRef(pathname);
   useEffect(() => {
     if (previousPathRef.current === pathname) return;
     previousPathRef.current = pathname;
-    close();
-  }, [pathname, close]);
+    setRequest((current) => (current?.onPath === pathname ? current : null));
+  }, [pathname]);
 
   // Ao abrir, o foco entra no diálogo (primeiro campo) — é o que leitor de tela e teclado esperam
   // de um modal, e evita o autoFocus declarativo, que a regra de acessibilidade proíbe.
@@ -70,10 +69,10 @@ export function LoginPromptProvider({ children }: { children: ReactNode }) {
   }, [open, close]);
 
   const onSuccess = useCallback(() => {
-    const destination = destinationRef.current;
+    const destination = request?.destination;
     close();
     if (destination) navigate(destination);
-  }, [close, navigate]);
+  }, [request, close, navigate]);
 
   const value = useMemo<LoginPromptState>(() => ({ promptLogin }), [promptLogin]);
 
@@ -110,7 +109,7 @@ export function LoginPromptProvider({ children }: { children: ReactNode }) {
               Entrar
             </h2>
             <p className="mb-4 text-sm text-muted-foreground">
-              {reason ?? 'Esta área é para quem tem conta.'}
+              {request.reason ?? 'Esta área é para quem tem conta.'}
             </p>
             <LoginForm onSuccess={onSuccess} />
           </div>

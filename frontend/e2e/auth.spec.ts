@@ -38,6 +38,32 @@ test.describe('Autenticação', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
+  test('link direto para área com conta: ao entrar pelo popup, chega ao destino', async ({
+    page,
+    mock,
+  }) => {
+    mock.user(null);
+    mock.get('/announcements', { content: [], totalElements: 0, totalPages: 0, number: 0 });
+    await page.goto('/avisos?origem=link');
+    const popup = page.getByRole('dialog');
+    await popup.getByLabel('E-mail', { exact: true }).fill('sindico@example.com');
+    await popup.getByLabel('Senha', { exact: true }).fill('senha-correta');
+    await popup.getByRole('button', { name: 'Entrar', exact: true }).click();
+
+    await expect(page).toHaveURL(/\/avisos\?origem=link$/);
+    await expect(popup).toHaveCount(0);
+  });
+
+  test('sair de uma área com conta volta para a home, sem pedir login', async ({ page, mock }) => {
+    mock.get('/announcements', { content: [], totalElements: 0, totalPages: 0, number: 0 });
+    await page.goto('/avisos');
+    await page.getByRole('button', { name: 'Sair' }).click();
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('o "Entrar" do topo abre o popup, sem sair da página', async ({ page, mock }) => {
     mock.user(null);
     // Sem isto a lista falha e o aviso de erro cobre o botão "Entrar".

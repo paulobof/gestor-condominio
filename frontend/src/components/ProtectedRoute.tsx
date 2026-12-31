@@ -12,17 +12,20 @@ import type { ReactNode } from 'react';
  * encontra o login quando tenta fazer algo que precisa de identidade. E esse pedido e sempre um
  * popup: quem chega sem conta numa area protegida (link direto, favorito) volta para a home com o
  * popup aberto por cima, em vez de cair numa tela de senha. Ao entrar, o popup leva ao destino.
+ * Quem estava com conta e saiu dali mesmo so volta para a home: acabou de sair, nao quer entrar.
  */
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const { promptLogin } = useLoginPrompt();
   const location = useLocation();
   const jaPediu = useRef(false);
+  const estavaComConta = useRef(false);
 
   useEffect(() => {
-    if (status !== 'unauthenticated' || jaPediu.current) return;
+    if (status === 'authenticated') estavaComConta.current = true;
+    if (status !== 'unauthenticated' || estavaComConta.current || jaPediu.current) return;
     jaPediu.current = true;
-    promptLogin({ destination: `${location.pathname}${location.search}` });
+    promptLogin({ destination: `${location.pathname}${location.search}`, onPath: '/' });
   }, [status, promptLogin, location.pathname, location.search]);
 
   if (status === 'loading') return <FullPageSpinner />;

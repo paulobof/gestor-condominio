@@ -156,6 +156,8 @@ public class PasskeyService {
   /** Aparelho de outra pessoa responde igual a inexistente. */
   @Transactional
   public void remove(UUID userId, UUID passkeyId) {
+    // Mesma trava da entrada: sem ela, uma entrada em curso regrava o aparelho e desfaz a remoção.
+    users.lockSessions(userId);
     PasskeyCredential credential =
         credentials
             .findByIdAndUserId(passkeyId, userId)

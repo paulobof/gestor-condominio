@@ -426,25 +426,8 @@ class RefreshTokenTransactionTest {
     other.shutdownNow();
   }
 
-  /**
-   * Faz {@code first} numa transação e, com ela ainda aberta, dispara {@code second} em outra
-   * conexão; só confirma {@code first} quando o Postgres mostra {@code second} parada numa trava.
-   */
   private Future<?> during(Runnable first, Runnable second) {
-    return new TransactionTemplate(txManager)
-        .execute(
-            s -> {
-              first.run();
-              Future<?> running = other.submit(second);
-              long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-              while (jdbc.queryForObject(
-                      "SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class)
-                  == 0) {
-                assertThat(running.isDone()).as("terminou sem esperar a outra operação").isFalse();
-                assertThat(System.nanoTime()).as("prazo para esperar").isLessThan(deadline);
-              }
-              return running;
-            });
+    return new ConcurrentTransactions(txManager, jdbc, other).during(first, second);
   }
 
   private static java.time.Duration days(int n) {

@@ -82,6 +82,9 @@ public class PasskeyLoginService {
             .findByCredentialId(result.getCredential().getCredentialId().getBase64Url())
             .orElseThrow(PasskeyLoginService::rejected);
     AuthService.LoginResult session = authService.loginVerified(used.getUserId(), rememberMe);
+    // Já com a trava do usuário: um reset de senha pode ter removido o aparelho depois da
+    // leitura, e gravar o uso o traria de volta.
+    if (!credentials.existsByCredentialId(used.getCredentialId())) throw rejected();
     used.recordUse(result.getSignatureCount(), result.isBackedUp(), clock.now());
     log.info("passkey.login userId={} passkeyId={}", used.getUserId(), used.getId());
     return session;

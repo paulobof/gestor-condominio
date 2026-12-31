@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.security.JwtProperties;
 import br.com.condominio.shared.time.Clock;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** A escolha "Permanecer conectado" vive no servidor: define a validade e sobrevive à rotação. */
@@ -23,14 +25,17 @@ class RefreshTokenServiceTest {
 
   private final UUID userId = UUID.randomUUID();
   private RefreshTokenRepository repo;
+  private UserRepository userRepo;
   private RefreshTokenService service;
 
   @BeforeEach
   void setUp() {
     repo = mock(RefreshTokenRepository.class);
+    userRepo = mock(UserRepository.class);
+    when(userRepo.lockSessions(userId)).thenReturn(Optional.of(userId));
     Clock clock = mock(Clock.class);
     when(clock.now()).thenReturn(NOW);
-    service = new RefreshTokenService(repo, new JwtProperties(), clock);
+    service = new RefreshTokenService(repo, userRepo, new JwtProperties(), clock);
   }
 
   @Test
@@ -106,11 +111,35 @@ class RefreshTokenServiceTest {
     assertThatThrownBy(() -> service.rotate("raw")).hasMessageContaining("expired");
   }
 
+  @Test
+  void todaOperacao_travaOUsuarioAntesDeLerOuRevogar() {
+    RefreshToken t = existing(true, NOW.plusSeconds(60));
+    UUID other = UUID.randomUUID();
+
+    service.rotate("raw");
+    service.revokeAllByToken("raw", "logout");
+    service.revokeAllForUser(userId, "logout");
+    service.revokeOtherSessions(userId, other, "password_change");
+
+    InOrder order = inOrder(userRepo, repo);
+    order.verify(userRepo).lockSessions(userId);
+    order.verify(repo).findByTokenHash(t.getTokenHash());
+    order.verify(repo).revokeIfActive(t.getId(), "rotation");
+    order.verify(userRepo).lockSessions(userId);
+    order.verify(repo).findByTokenHash(t.getTokenHash());
+    order.verify(repo).revokeAllByUserId(userId, "logout");
+    order.verify(userRepo).lockSessions(userId);
+    order.verify(repo).revokeAllByUserId(userId, "logout");
+    order.verify(userRepo).lockSessions(userId);
+    order.verify(repo).revokeOthersByUserId(userId, other, "password_change");
+  }
+
   private RefreshToken existing(Boolean rememberMe, Instant expiresAt) {
     String hash = RefreshTokenService.sha256("raw");
     RefreshToken t =
         RefreshToken.create(userId, hash, UUID.randomUUID(), expiresAt, rememberMe, null);
     ReflectionTestUtils.setField(t, "id", UUID.randomUUID());
+    when(repo.findUserIdByTokenHash(hash)).thenReturn(Optional.of(userId));
     when(repo.findByTokenHash(hash)).thenReturn(Optional.of(t));
     when(repo.revokeIfActive(t.getId(), "rotation")).thenReturn(1);
     return t;

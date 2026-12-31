@@ -112,6 +112,9 @@ class PasskeyCeremonyTest {
                 table.stream()
                     .filter(c -> c.getCredentialId().equals(i.getArgument(0)))
                     .findFirst());
+    when(repo.existsByCredentialId(anyString()))
+        .thenAnswer(
+            i -> table.stream().anyMatch(c -> c.getCredentialId().equals(i.getArgument(0))));
     when(repo.findByUserIdOrderByCreatedAtDesc(any()))
         .thenAnswer(
             i -> table.stream().filter(c -> c.getUserId().equals(i.getArgument(0))).toList());
@@ -358,6 +361,22 @@ class PasskeyCeremonyTest {
 
     assertThatThrownBy(() -> signIn(device, false)).isInstanceOf(BadCredentialsException.class);
     assertThat(table.get(0).getLastUsedAt()).isNull();
+  }
+
+  @Test
+  void entrada_aparelhoRemovidoEnquantoEntrava_eRecusada_eNaoRegistraUso() {
+    SoftAuthenticator device = new SoftAuthenticator();
+    register(ana, device);
+    PasskeyCredential removed = table.get(0);
+    when(authService.loginVerified(ana, false))
+        .thenAnswer(
+            i -> {
+              table.clear(); // o reset de senha confirmou enquanto esta entrada esperava a trava
+              return SESSION;
+            });
+
+    assertThatThrownBy(() -> signIn(device, false)).isInstanceOf(BadCredentialsException.class);
+    assertThat(removed.getLastUsedAt()).isNull();
   }
 
   @Test

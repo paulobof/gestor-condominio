@@ -1,6 +1,6 @@
 package br.com.condominio.feature.privacy;
 
-import br.com.condominio.feature.auth.RefreshTokenRepository;
+import br.com.condominio.feature.auth.RefreshTokenService;
 import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.unit.UnitRepository;
 import br.com.condominio.feature.user.User;
@@ -25,7 +25,7 @@ public class AccountAnonymizer {
   private final UserRepository userRepo;
   private final UserEmailRepository emailRepo;
   private final UnitRepository unitRepo;
-  private final RefreshTokenRepository refreshTokenRepo;
+  private final RefreshTokenService refreshTokenService;
   private final PasskeyCredentialRepository passkeyRepo;
 
   @Transactional
@@ -36,7 +36,7 @@ public class AccountAnonymizer {
     user.anonymize();
     userRepo.save(user);
     emailRepo.findByUserId(user.getId()).forEach(UserEmail::anonymize);
-    refreshTokenRepo.revokeAllByUserId(user.getId(), reason);
+    refreshTokenService.revokeAllForUser(user.getId(), reason);
     passkeyRepo.anonymizeAllByUserId(user.getId());
     log.info("privacy.anonymized userId={} reason={}", user.getId(), reason);
   }

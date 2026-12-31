@@ -16,6 +16,8 @@ public interface PasskeyCredentialRepository extends JpaRepository<PasskeyCreden
 
   Optional<PasskeyCredential> findByCredentialId(String credentialId);
 
+  boolean existsByCredentialId(String credentialId);
+
   long countByUserId(UUID userId);
 
   /** Soft delete de todos os aparelhos do usuário (reset de senha, exclusão da conta). */

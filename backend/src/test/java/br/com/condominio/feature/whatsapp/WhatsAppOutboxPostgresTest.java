@@ -2,6 +2,7 @@ package br.com.condominio.feature.whatsapp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import br.com.condominio.persistence.PostgresAvailability;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -24,7 +26,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Quem pode reenviar uma linha da outbox: nunca dois envios ao mesmo tempo da mesma linha. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers(disabledWithoutDocker = true)
+@EnabledIf(PostgresAvailability.ENABLED)
+@Testcontainers
 @Import({WhatsAppOutboxService.class, ObjectMapper.class})
 class WhatsAppOutboxPostgresTest {
 

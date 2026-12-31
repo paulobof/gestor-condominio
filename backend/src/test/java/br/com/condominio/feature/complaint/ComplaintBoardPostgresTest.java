@@ -13,6 +13,7 @@ import br.com.condominio.feature.complaint.catalog.ComplaintTypeRepository;
 import br.com.condominio.feature.complaint.dto.ComplaintView;
 import br.com.condominio.feature.complaint.notify.ComplaintAuthorNotifier;
 import br.com.condominio.feature.unit.UnitRepository;
+import br.com.condominio.persistence.PostgresAvailability;
 import br.com.condominio.shared.time.Clock;
 import br.com.condominio.shared.web.FrontendLinks;
 import jakarta.persistence.EntityManager;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -42,7 +44,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers(disabledWithoutDocker = true)
+@EnabledIf(PostgresAvailability.ENABLED)
+@Testcontainers
 @Import({
   ComplaintService.class,
   ComplaintViewAssembler.class,

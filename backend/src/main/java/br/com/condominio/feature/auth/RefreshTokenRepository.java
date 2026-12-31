@@ -11,10 +11,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
   Optional<RefreshToken> findByTokenHash(String tokenHash);
 
-  /**
-   * O token foi trocado há no máximo {@code seconds} segundos? Consulta o banco (e o relógio dele)
-   * porque, numa renovação simultânea, a entidade já carregada ainda parece ativa.
-   */
+  /** Só o dono, sem carregar a entidade: ela precisa ser lida depois da trava do usuário. */
+  @Query("SELECT t.userId FROM RefreshToken t WHERE t.tokenHash = :hash")
+  Optional<UUID> findUserIdByTokenHash(@Param("hash") String tokenHash);
+
+  /** O token foi trocado há no máximo {@code seconds} segundos, pelo relógio do banco? */
   @Query(
       value =
           "SELECT count(*) > 0 FROM refresh_token WHERE id = :id AND revoked_reason = 'rotation' "

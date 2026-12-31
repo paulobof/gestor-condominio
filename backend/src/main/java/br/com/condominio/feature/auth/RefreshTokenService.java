@@ -1,5 +1,6 @@
 package br.com.condominio.feature.auth;
 
+import br.com.condominio.feature.user.UserRepository;
 import br.com.condominio.shared.security.JwtProperties;
 import br.com.condominio.shared.time.Clock;
 import jakarta.transaction.Transactional;
@@ -9,23 +10,32 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.function.IntSupplier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+/**
+ * Sessões (famílias de refresh token). Toda renovação e todo encerramento começam pela trava do
+ * usuário ({@link UserRepository#lockSessions}); sem ela, um encerramento simultâneo a uma
+ * renovação não enxerga o token recém-criado e a sessão sobrevive.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class RefreshTokenService {
 
   private final RefreshTokenRepository repo;
+  private final UserRepository userRepo;
   private final JwtProperties jwtProps;
   private final Clock clock;
   private final SecureRandom secureRandom = new SecureRandom();
 
-  /** Issue a new refresh token for the user (new family), recording the "remember me" choice. */
+  /**
+   * Issue a new refresh token for the user (new family), recording the "remember me" choice. Quem
+   * chama já deve ter a trava do usuário e ter conferido a conta depois dela.
+   */
   @Transactional
   public IssuedToken issueNew(UUID userId, boolean rememberMe) {
     return issueIntoFamily(userId, UUID.randomUUID(), rememberMe, clock.now());
@@ -39,8 +49,7 @@ public class RefreshTokenService {
   @Transactional(dontRollbackOn = RefreshTokenReusedException.class)
   public IssuedToken rotate(String rawToken) {
     RefreshToken existing =
-        repo.findByTokenHash(sha256(rawToken))
-            .orElseThrow(() -> new SecurityException("Unknown refresh token"));
+        findLocked(rawToken).orElseThrow(() -> new SecurityException("Unknown refresh token"));
     Instant now = clock.now();
     // Sessão anterior ao teto absoluto: passa a contar desta renovação.
     Instant startedAt =
@@ -52,8 +61,7 @@ public class RefreshTokenService {
     if (revoked == 0) {
       if (wasJustRotated(existing)) throw new RefreshTokenRotatedException();
       // Token already used → replay attack. Revoke entire family.
-      int familyCount =
-          untilNoneLeft(() -> repo.revokeFamily(existing.getTokenFamily(), "replay-detected"));
+      int familyCount = repo.revokeFamily(existing.getTokenFamily(), "replay-detected");
       log.warn(
           "Refresh token replay detected for user {}, revoked {} tokens in family {}",
           existing.getUserId(),
@@ -71,7 +79,7 @@ public class RefreshTokenService {
    */
   @Transactional
   public void revokeAllByToken(String rawToken, String reason) {
-    repo.findByTokenHash(sha256(rawToken))
+    findLocked(rawToken)
         .filter(t -> !t.getExpiresAt().isBefore(clock.now()))
         .filter(t -> !t.isRevoked() || wasJustRotated(t))
         .ifPresent(t -> revokeAllForUser(t.getUserId(), reason));
@@ -79,7 +87,8 @@ public class RefreshTokenService {
 
   @Transactional
   public void revokeAllForUser(UUID userId, String reason) {
-    untilNoneLeft(() -> repo.revokeAllByUserId(userId, reason));
+    userRepo.lockSessions(userId);
+    repo.revokeAllByUserId(userId, reason);
   }
 
   /** Encerra as outras sessões; sem saber qual é a atual, encerra todas (lado seguro). */
@@ -88,18 +97,17 @@ public class RefreshTokenService {
     if (currentSessionId == null) {
       revokeAllForUser(userId, reason);
     } else {
-      untilNoneLeft(() -> repo.revokeOthersByUserId(userId, currentSessionId, reason));
+      userRepo.lockSessions(userId);
+      repo.revokeOthersByUserId(userId, currentSessionId, reason);
     }
   }
 
-  /**
-   * Repete a revogação até não sobrar nada: se uma renovação está em curso, o UPDATE espera por ela
-   * mas não enxerga o token que ela acabou de gravar; só o comando seguinte enxerga.
-   */
-  private static int untilNoneLeft(IntSupplier revoke) {
-    int total = 0;
-    for (int n = revoke.getAsInt(); n > 0; n = revoke.getAsInt()) total += n;
-    return total;
+  /** Trava o dono do token e só então o lê: o estado devolvido não muda até o fim da transação. */
+  private Optional<RefreshToken> findLocked(String rawToken) {
+    String hash = sha256(rawToken);
+    return repo.findUserIdByTokenHash(hash)
+        .flatMap(userRepo::lockSessions)
+        .flatMap(owner -> repo.findByTokenHash(hash));
   }
 
   private boolean wasJustRotated(RefreshToken token) {

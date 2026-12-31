@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-import br.com.condominio.feature.auth.RefreshTokenRepository;
+import br.com.condominio.feature.auth.RefreshTokenService;
 import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.password.event.PasswordResetCompletedEvent;
 import br.com.condominio.feature.password.event.PasswordResetRequestedEvent;
@@ -35,7 +35,7 @@ class PasswordResetServiceTest {
   private UserEmailRepository userEmailRepo;
   private PasswordResetTokenRepository tokenRepo;
   private PasswordHistoryRepository historyRepo;
-  private RefreshTokenRepository refreshTokenRepo;
+  private RefreshTokenService refreshTokenService;
   private PasskeyCredentialRepository passkeyRepo;
   private PasswordEncoder encoder;
   private PasswordResetProperties props;
@@ -48,7 +48,7 @@ class PasswordResetServiceTest {
     userEmailRepo = mock(UserEmailRepository.class);
     tokenRepo = mock(PasswordResetTokenRepository.class);
     historyRepo = mock(PasswordHistoryRepository.class);
-    refreshTokenRepo = mock(RefreshTokenRepository.class);
+    refreshTokenService = mock(RefreshTokenService.class);
     passkeyRepo = mock(PasskeyCredentialRepository.class);
     encoder = mock(PasswordEncoder.class);
     props = new PasswordResetProperties();
@@ -62,7 +62,7 @@ class PasswordResetServiceTest {
             userEmailRepo,
             tokenRepo,
             historyRepo,
-            refreshTokenRepo,
+            refreshTokenService,
             passkeyRepo,
             encoder,
             props,
@@ -194,7 +194,7 @@ class PasswordResetServiceTest {
     assertThat(token.getUsedAt()).isNotNull();
     assertThat(u.getPhoneVerifiedAt()).isAfterOrEqualTo(before);
     verify(historyRepo).save(any(PasswordHistory.class));
-    verify(refreshTokenRepo).revokeAllByUserId(eq(userId), eq("password_reset"));
+    verify(refreshTokenService).revokeAllForUser(eq(userId), eq("password_reset"));
     verify(passkeyRepo).softDeleteAllByUserId(userId);
     verify(events).publishEvent(any(PasswordResetCompletedEvent.class));
   }

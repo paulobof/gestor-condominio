@@ -61,6 +61,8 @@ class AuthServiceTest {
     when(emailRepo.findActiveByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.of(email));
     when(emailRepo.findByUserId(userId)).thenReturn(List.of(email));
     when(encoder.matches("certa", "HASH")).thenReturn(true);
+    when(userRepo.existsByIdAndStatusAndPasswordHash(userId, UserStatus.ACTIVE, "HASH"))
+        .thenReturn(true);
     when(refreshTokens.issueNew(eq(userId), anyBoolean()))
         .thenAnswer(i -> issued(i.getArgument(1, Boolean.class) ? Duration.ofDays(30) : null));
     when(jwtService.signAccessToken(any(), any(), any(), any(), anyBoolean(), eq(sessionId)))
@@ -89,6 +91,16 @@ class AuthServiceTest {
     assertThatThrownBy(() -> service.login("ana@x.com", "errada", true))
         .isInstanceOf(BadCredentialsException.class);
     verify(attempts).recordFailure(userId);
+    verifyNoInteractions(refreshTokens);
+  }
+
+  @Test
+  void login_senhaTrocadaEnquantoConferia_eRecusado() {
+    when(userRepo.existsByIdAndStatusAndPasswordHash(userId, UserStatus.ACTIVE, "HASH"))
+        .thenReturn(false);
+
+    assertThatThrownBy(() -> service.login("ana@x.com", "certa", true))
+        .isInstanceOf(BadCredentialsException.class);
     verifyNoInteractions(refreshTokens);
   }
 

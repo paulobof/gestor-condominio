@@ -57,6 +57,14 @@ public class AuthService {
       attemptTracker.recordFailure(user.getId());
       throw new BadCredentialsException("Invalid credentials");
     }
+    // A senha é conferida sem trava (é lento e aberto ao público). Se ela foi trocada ou a conta
+    // removida nesse meio-tempo, as sessões já foram encerradas e esta não pode nascer.
+    userRepo.lockSessions(user.getId());
+    if (!userRepo.existsByIdAndStatusAndPasswordHash(
+        user.getId(), UserStatus.ACTIVE, user.getPasswordHash())) {
+      log.info("Login rejected for userId={} reason=changed_meanwhile", user.getId());
+      throw new BadCredentialsException("Invalid credentials");
+    }
     return openSession(user, userEmail, rememberMe);
   }
 
@@ -66,6 +74,7 @@ public class AuthService {
    */
   @Transactional
   public LoginResult loginVerified(UUID userId, boolean rememberMe) {
+    userRepo.lockSessions(userId);
     User user = userRepo.findById(userId).orElse(null);
     if (user == null || user.getStatus() != UserStatus.ACTIVE || attemptTracker.isLocked(userId)) {
       log.info("Verified login rejected for userId={}", userId);

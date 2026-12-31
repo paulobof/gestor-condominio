@@ -1,6 +1,6 @@
 package br.com.condominio.feature.password;
 
-import br.com.condominio.feature.auth.RefreshTokenRepository;
+import br.com.condominio.feature.auth.RefreshTokenService;
 import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.password.event.PasswordResetCompletedEvent;
 import br.com.condominio.feature.password.event.PasswordResetRequestedEvent;
@@ -54,7 +54,7 @@ public class PasswordResetService {
   private final UserEmailRepository userEmailRepo;
   private final PasswordResetTokenRepository tokenRepo;
   private final PasswordHistoryRepository historyRepo;
-  private final RefreshTokenRepository refreshTokenRepo;
+  private final RefreshTokenService refreshTokenService;
   private final PasskeyCredentialRepository passkeyRepo;
   private final PasswordEncoder passwordEncoder;
   private final PasswordResetProperties props;
@@ -169,7 +169,7 @@ public class PasswordResetService {
     token.consume(now);
     tokenRepo.save(token);
 
-    refreshTokenRepo.revokeAllByUserId(user.getId(), "password_reset");
+    refreshTokenService.revokeAllForUser(user.getId(), "password_reset");
     // Reset é recuperação de conta: uma biometria cadastrada por um invasor não pode sobreviver.
     passkeyRepo.softDeleteAllByUserId(user.getId());
 

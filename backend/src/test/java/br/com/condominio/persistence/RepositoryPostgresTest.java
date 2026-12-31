@@ -3,10 +3,14 @@ package br.com.condominio.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import br.com.condominio.feature.passkey.PasskeyCredential;
+import br.com.condominio.feature.passkey.PasskeyCredentialRepository;
 import br.com.condominio.feature.recommendation.RecommendationRepository;
 import br.com.condominio.feature.unit.Unit;
 import br.com.condominio.feature.unit.UnitRepository;
+import br.com.condominio.feature.user.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -21,11 +25,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * Testes de integração contra Postgres real (Testcontainers, Flyway aplica o schema). Pegam bugs de
  * SQL/HQL que os testes unitários com mock de repositório não capturam — exatamente os encontrados
  * no e2e em HML: {@code lower(bytea)} com parâmetro null, e {@code @SQLDelete} de entidade
- * {@code @Version} sem {@code AND version = ?}. Pula automaticamente onde não há Docker.
+ * {@code @Version} sem {@code AND version = ?}. Sem Docker: pula na máquina local, falha no CI.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Testcontainers(disabledWithoutDocker = true)
+@EnabledIf(PostgresAvailability.ENABLED)
+@Testcontainers
 class RepositoryPostgresTest {
 
   @Container
@@ -43,6 +48,8 @@ class RepositoryPostgresTest {
 
   @Autowired private RecommendationRepository recommendations;
   @Autowired private UnitRepository units;
+  @Autowired private PasskeyCredentialRepository passkeys;
+  @Autowired private UserRepository users;
   @Autowired private br.com.condominio.feature.access.AccessUserRepository accessUsers;
 
   @Test
@@ -72,6 +79,18 @@ class RepositoryPostgresTest {
     // O seed V8 cria o admin, então a página o traz. O foco do teste é a query EXECUTAR
     // contra Postgres sem o 500 do bind citext nulo (não a contagem exata).
     assertThat(all.getContent()).isNotEmpty();
+  }
+
+  @Test
+  void passkeyRemovidaEmLote_deixaDeExistir_mesmoJaCarregada() {
+    var userId = users.findAll().get(0).getId();
+    passkeys.saveAndFlush(
+        PasskeyCredential.register(userId, "cred", new byte[] {1}, 0, false, false, "Celular"));
+    assertThat(passkeys.existsByCredentialId("cred")).isTrue();
+
+    passkeys.softDeleteAllByUserId(userId);
+
+    assertThat(passkeys.existsByCredentialId("cred")).isFalse();
   }
 
   @Test

@@ -120,6 +120,15 @@ export interface AdminComplaintRow {
   unitCode?: string | null;
 }
 
+/** Por onde a gestão levou a reclamação à síndica. */
+export type DispatchChannel = 'EMAIL' | 'WHATSAPP' | 'OTHER';
+
+export const CHANNEL_LABEL: Record<DispatchChannel, string> = {
+  EMAIL: 'por e-mail',
+  WHATSAPP: 'por WhatsApp',
+  OTHER: 'por fora do app',
+};
+
 export interface ComplaintEvent {
   kind:
     | 'CREATED'
@@ -138,6 +147,8 @@ export interface ComplaintEvent {
   byAuthor?: boolean;
   /** Ação da síndica registrada pela gestão em nome dela. */
   onBehalfOfSyndic?: boolean;
+  /** Só em encaminhada e cobrança (nulo nas antigas). */
+  channel?: DispatchChannel | null;
   fromValue: string | null;
   toValue: string | null;
   createdAt: string;
@@ -147,9 +158,17 @@ export interface AdminComplaintDetail extends AdminComplaintRow {
   events: ComplaintEvent[];
 }
 
+/** E-mail pronto: quem envia é a gestão, da conta dela. */
+export interface EmailDraft {
+  subject: string;
+  body: string;
+}
+
 export interface BatchPreview {
+  /** Texto do lote: é ele que o backend confere ao confirmar. */
   text: string;
   count: number;
+  email: EmailDraft;
 }
 
 export interface ComplaintBatch {
@@ -158,6 +177,7 @@ export interface ComplaintBatch {
   sentByName: string | null;
   complaintCount: number;
   renderedText: string;
+  channel?: DispatchChannel | null;
 }
 
 export interface CatalogItemBody {
@@ -292,7 +312,7 @@ export async function previewBatch(ids: string[]) {
   return (await api.post('/admin/complaints/batches/preview', { ids })).data as BatchPreview;
 }
 
-/** `expectedText`: o texto exibido/copiado; o backend recusa (409 BATCH_STALE) se mudou. */
+/** Entregue por fora do app. `expectedText`: o texto exibido/copiado; o backend recusa (409 BATCH_STALE) se mudou. */
 export async function createBatch(ids: string[], expectedText: string) {
   return (await api.post('/admin/complaints/batches', { ids, expectedText }))
     .data as ComplaintBatch;
@@ -354,7 +374,41 @@ export async function moveCatalogItem(kind: CatalogKind, id: string, direction: 
   await api.post(`/admin/complaint-catalog/${kind}/${id}/move`, { direction });
 }
 
-// ---- gestão → síndica (WhatsApp) ----
+// ---- gestão → síndica (e-mail, enviado pela própria gestão) ----
+
+/** `to`: síndica ou administração (nulo = não cadastrado); `cc`: conselho. */
+export interface SyndicEmail {
+  to: string | null;
+  cc: string[];
+}
+
+export async function getSyndicEmail() {
+  return (await api.get('/admin/complaints/syndic/email')).data as SyndicEmail;
+}
+
+export async function setSyndicEmail(to: string, cc: string[]) {
+  return (await api.put('/admin/complaints/syndic/email', { to, cc })).data as SyndicEmail;
+}
+
+/** A gestão já enviou o e-mail: marca como encaminhadas (409 BATCH_STALE se o texto mudou). */
+export async function confirmBatchByEmail(ids: string[], expectedText: string) {
+  return (await api.post('/admin/complaints/syndic/email/confirm-batch', { ids, expectedText }))
+    .data as ComplaintBatch;
+}
+
+/** E-mail de cobrança pronto. Não registra nada. */
+export async function previewChargeEmail(ids: string[]) {
+  return (await api.post('/admin/complaints/syndic/email/charge-preview', { ids }))
+    .data as EmailDraft;
+}
+
+/** A gestão já enviou a cobrança: grava a data (409 CHARGE_STALE se algo mudou). */
+export async function confirmChargeByEmail(ids: string[], expectedText: string) {
+  return (await api.post('/admin/complaints/syndic/email/confirm-charge', { ids, expectedText }))
+    .data as { count: number; chargedAt: string };
+}
+
+// ---- gestão → síndica (WhatsApp, só com número configurado ou síndica no app) ----
 
 export interface SyndicContact {
   /** USER: síndica no app; SETTING: número configurado; NONE: sem destino. */

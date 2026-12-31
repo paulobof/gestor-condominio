@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatDateBR, formatInstantBR, formatInstantTimeBR, todayIsoSP } from '@/lib/date';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import {
+  CHANNEL_LABEL,
   STATUS_LABEL,
   adminAction,
   adminDetail,
@@ -22,7 +23,6 @@ import {
   adminSetSyndicResponse,
   adminSetDueDate,
   backendMessage,
-  chargeSyndic,
   getCatalog,
   isChargeable,
   type AdminComplaintDetail,
@@ -32,10 +32,11 @@ import {
 } from '../api/complaintsApi';
 import { CatalogSelects, type CatalogSelection } from '../components/CatalogSelects';
 import { ComplaintPhotos } from '../components/ComplaintPhotos';
+import { SyndicCharge } from '../components/SyndicCharge';
 import { BackLink, ComplaintHeading, TimelineCard } from '../components/ComplaintDetailParts';
 
 function describeEvent(e: ComplaintEvent): string {
-  const text = describeKind(e);
+  const text = e.channel ? `${describeKind(e)} ${CHANNEL_LABEL[e.channel]}` : describeKind(e);
   return e.onBehalfOfSyndic ? `${text} (em nome da síndica)` : text;
 }
 
@@ -139,19 +140,6 @@ export function ComplaintAdminDetailPage() {
   const canReject = c.status === 'OPEN' || c.status === 'IN_REVIEW' || c.status === 'READY';
   const chargeable = isChargeable(c, todayIsoSP());
 
-  const charge = async () => {
-    setBusy(true);
-    try {
-      await chargeSyndic([id]);
-      toast.success('Cobrança enviada à síndica.');
-      setD(await adminDetail(id));
-    } catch (err) {
-      toast.error(backendMessage(err, 'Não foi possível cobrar a síndica.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const confirmDisapprove = async () => {
     const ok = await run(
       () => adminDisapprove(id, disapproveReason.trim()),
@@ -211,7 +199,7 @@ export function ComplaintAdminDetailPage() {
         )}
         {c.status === 'READY' && (
           <Button asChild>
-            <Link to="/admin/reclamacoes/encaminhar">Enviar para a síndica</Link>
+            <Link to="/admin/reclamacoes/encaminhar">Encaminhar à síndica</Link>
           </Button>
         )}
         {c.status === 'READY' && (
@@ -274,9 +262,15 @@ export function ComplaintAdminDetailPage() {
                 : 'A síndica ainda não foi cobrada.'}
             </p>
             {chargeable && (
-              <Button variant="outline" disabled={busy} onClick={charge}>
-                Cobrar síndica
-              </Button>
+              <SyndicCharge
+                ids={[id]}
+                label="Cobrar síndica"
+                onCharged={() => {
+                  adminDetail(id)
+                    .then(setD)
+                    .catch(() => {});
+                }}
+              />
             )}
           </div>
         )}
@@ -284,7 +278,8 @@ export function ComplaintAdminDetailPage() {
         {c.status === 'FORWARDED' && (
           <div className="grid gap-4">
             <p className="text-sm text-muted-foreground">
-              Registre aqui o que a síndica decidiu (fica marcado como em nome dela).
+              Quando a síndica responder, registre aqui o que ela decidiu (fica marcado como em nome
+              dela).
             </p>
             <div className="space-y-2">
               <Label htmlFor="adm-due">Prazo informado pela síndica</Label>

@@ -14,6 +14,9 @@ vi.mock('../api/complaintsApi', async (orig) => {
     listBatches: vi.fn(),
     getSyndicContact: vi.fn(),
     setSyndicPhone: vi.fn(),
+    getSyndicEmail: vi.fn(),
+    setSyndicEmail: vi.fn(),
+    confirmBatchByEmail: vi.fn(),
     sendBatchToSyndic: vi.fn(),
   };
 });
@@ -21,8 +24,11 @@ vi.mock('../api/complaintsApi', async (orig) => {
 import { ComplaintForwardPage } from './ComplaintForwardPage';
 import {
   adminQueue,
+  confirmBatchByEmail,
   createBatch,
   getSyndicContact,
+  getSyndicEmail,
+  setSyndicEmail,
   listBatches,
   previewBatch,
   sendBatchToSyndic,
@@ -71,12 +77,28 @@ beforeEach(() => {
   });
   vi.mocked(listBatches).mockResolvedValue([]);
   vi.mocked(getSyndicContact).mockResolvedValue({
-    source: 'USER',
-    available: true,
-    maskedPhone: '••••7777',
+    source: 'NONE',
+    available: false,
+    maskedPhone: null,
     configuredPhone: null,
   });
-  vi.mocked(previewBatch).mockResolvedValue({ text: 'Reclamações — LOTE', count: 1 });
+  vi.mocked(getSyndicEmail).mockResolvedValue({
+    to: 'sindica@example.com',
+    cc: ['conselho1@example.com', 'conselho2@example.com'],
+  });
+  vi.mocked(previewBatch).mockResolvedValue({
+    text: 'Reclamações — LOTE',
+    count: 1,
+    email: { subject: 'Assunto do lote', body: 'Olá,\n\nReclamações — LOTE' },
+  });
+  vi.mocked(confirmBatchByEmail).mockResolvedValue({
+    id: 'b1',
+    sentAt: '2026-10-17T12:00:00Z',
+    sentByName: 'Admin',
+    complaintCount: 1,
+    renderedText: 'Reclamações — LOTE',
+    channel: 'EMAIL',
+  });
   vi.mocked(createBatch).mockResolvedValue({
     id: 'b1',
     sentAt: '2026-10-17T12:00:00Z',
@@ -107,32 +129,50 @@ describe('ComplaintForwardPage', () => {
     renderPage();
     const [first] = await screen.findAllByRole('checkbox');
     await userEvent.click(first); // desmarca #1
-    await userEvent.click(screen.getByRole('button', { name: 'Gerar texto' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preparar e-mail' }));
 
     expect(previewBatch).toHaveBeenCalledWith(['b']);
-    expect(await screen.findByDisplayValue('Reclamações — LOTE')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Texto do e-mail')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Copiar' }));
-    expect(writeText).toHaveBeenCalledWith('Reclamações — LOTE');
+    await userEvent.click(screen.getByRole('button', { name: 'Copiar texto' }));
+    expect(writeText).toHaveBeenCalledWith('Olá,\n\nReclamações — LOTE');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Já enviei por fora: confirmar' }));
-    await userEvent.click(screen.getByRole('button', { name: /sim, marcar como encaminhadas/i }));
-    await waitFor(() => expect(createBatch).toHaveBeenCalledWith(['b'], 'Reclamações — LOTE'));
-    expect(toast.success).toHaveBeenCalledWith('1 reclamação(ões) encaminhada(s).');
+    const mail = screen.getByRole('link', { name: 'Abrir no e-mail' });
+    expect(mail.getAttribute('href')).toMatch(
+      /^mailto:sindica@example\.com\?cc=conselho1@example\.com,conselho2@example\.com&subject=/
+    );
+    expect(screen.getByRole('link', { name: 'Abrir no Gmail' })).toHaveAttribute(
+      'rel',
+      'noopener noreferrer'
+    );
+    await userEvent.click(mail);
+    expect(confirmBatchByEmail).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Já enviei, marcar como encaminhadas' })
+    );
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a reclamação #2?');
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, já enviei' }));
+    await waitFor(() =>
+      expect(confirmBatchByEmail).toHaveBeenCalledWith(['b'], 'Reclamações — LOTE')
+    );
+    expect(toast.success).toHaveBeenCalledWith('1 reclamação(ões) encaminhada(s) por e-mail.');
   });
 
   it('conflito ao confirmar mostra a mensagem do backend e recarrega', async () => {
-    vi.mocked(createBatch).mockRejectedValue({
+    vi.mocked(confirmBatchByEmail).mockRejectedValue({
       response: {
         data: { message: 'A reclamação #2 não está mais pronta para encaminhar. Recarregue.' },
       },
     });
     renderPage();
     await screen.findAllByRole('checkbox');
-    await userEvent.click(screen.getByRole('button', { name: 'Gerar texto' }));
-    await screen.findByDisplayValue('Reclamações — LOTE');
-    await userEvent.click(screen.getByRole('button', { name: 'Já enviei por fora: confirmar' }));
-    await userEvent.click(screen.getByRole('button', { name: /sim, marcar como encaminhadas/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preparar e-mail' }));
+    await screen.findByLabelText('Texto do e-mail');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Já enviei, marcar como encaminhadas' })
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, já enviei' }));
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
@@ -143,7 +183,7 @@ describe('ComplaintForwardPage', () => {
   });
 
   it('texto desatualizado (BATCH_STALE) avisa, limpa o texto e recarrega', async () => {
-    vi.mocked(createBatch).mockRejectedValue({
+    vi.mocked(confirmBatchByEmail).mockRejectedValue({
       response: {
         status: 409,
         data: {
@@ -155,19 +195,21 @@ describe('ComplaintForwardPage', () => {
     });
     renderPage();
     await screen.findAllByRole('checkbox');
-    await userEvent.click(screen.getByRole('button', { name: 'Gerar texto' }));
-    await screen.findByDisplayValue('Reclamações — LOTE');
-    await userEvent.click(screen.getByRole('button', { name: 'Já enviei por fora: confirmar' }));
-    await userEvent.click(screen.getByRole('button', { name: /sim, marcar como encaminhadas/i }));
+    await userEvent.click(screen.getByRole('button', { name: 'Preparar e-mail' }));
+    await screen.findByLabelText('Texto do e-mail');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Já enviei, marcar como encaminhadas' })
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, já enviei' }));
 
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         'Alguma reclamação mudou depois que o texto foi gerado. Gere o texto de novo e copie antes de confirmar.'
       )
     );
-    expect(createBatch).toHaveBeenCalledWith(['a', 'b'], 'Reclamações — LOTE');
+    expect(confirmBatchByEmail).toHaveBeenCalledWith(['a', 'b'], 'Reclamações — LOTE');
     await waitFor(() =>
-      expect(screen.queryByRole('textbox', { name: 'Texto do lote' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Texto do e-mail' })).not.toBeInTheDocument()
     );
   });
 
@@ -175,7 +217,7 @@ describe('ComplaintForwardPage', () => {
     renderPage();
     const boxes = await screen.findAllByRole('checkbox');
     for (const b of boxes) await userEvent.click(b);
-    expect(screen.getByRole('button', { name: 'Gerar texto' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Preparar e-mail' })).toBeDisabled();
   });
 
   it('carrega todas as páginas de prontas e mostra o total real', async () => {
@@ -201,7 +243,20 @@ describe('ComplaintForwardPage', () => {
     expect(screen.getByText(/Aceitas, aguardando envio à síndica \(3\)/)).toBeInTheDocument();
   });
 
-  it('"Enviar para a síndica" envia o lote pelo WhatsApp com o texto exibido', async () => {
+  it('sem WhatsApp configurado, nenhum botão de WhatsApp aparece', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Preparar e-mail' }));
+    await screen.findByLabelText('Texto do e-mail');
+    expect(screen.queryByRole('button', { name: /WhatsApp/ })).not.toBeInTheDocument();
+  });
+
+  it('com WhatsApp configurado, envia o texto do lote por ele depois de confirmar', async () => {
+    vi.mocked(getSyndicContact).mockResolvedValue({
+      source: 'USER',
+      available: true,
+      maskedPhone: '••••7777',
+      configuredPhone: null,
+    });
     vi.mocked(sendBatchToSyndic).mockResolvedValue({
       id: 'b1',
       sentAt: '2026-10-17T12:00:00Z',
@@ -210,23 +265,81 @@ describe('ComplaintForwardPage', () => {
       renderedText: 'Reclamações — LOTE',
     });
     renderPage();
-    expect(await screen.findByText(/síndica no app \(••••7777\)/)).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Gerar texto' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Enviar para a síndica' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Preparar e-mail' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Enviar por WhatsApp (••••7777)' })
+    );
+    expect(sendBatchToSyndic).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Sim, enviar por WhatsApp' }));
     await waitFor(() =>
       expect(sendBatchToSyndic).toHaveBeenCalledWith(['a', 'b'], 'Reclamações — LOTE')
     );
-    expect(createBatch).not.toHaveBeenCalled();
+    expect(confirmBatchByEmail).not.toHaveBeenCalled();
   });
 
-  it('sem destino: botão de enviar desabilitado com explicação; salvar o WhatsApp da síndica', async () => {
-    vi.mocked(getSyndicContact).mockResolvedValue({
-      source: 'NONE',
-      available: false,
-      maskedPhone: null,
-      configuredPhone: null,
+  it('entregue por outro meio: marca sem e-mail', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Preparar e-mail' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Já entreguei por outro meio' })
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sim, marcar como encaminhadas' }));
+    await waitFor(() => expect(createBatch).toHaveBeenCalledWith(['a', 'b'], 'Reclamações — LOTE'));
+  });
+
+  it('sem destinatário: explica, cadastra e libera o envio', async () => {
+    vi.mocked(getSyndicEmail).mockResolvedValue({ to: null, cc: [] });
+    vi.mocked(setSyndicEmail).mockResolvedValue({
+      to: 'sindica@example.com',
+      cc: ['c1@example.com', 'c2@example.com'],
     });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Preparar e-mail' }));
+    expect(await screen.findByRole('button', { name: 'Cadastrar e-mails' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: 'Abrir no e-mail' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Já enviei/ })).not.toBeInTheDocument();
+    // Nada pré-preenchido.
+    expect(screen.getByLabelText('E-mail da síndica ou administração')).toHaveValue('');
+    expect(screen.getByLabelText(/E-mails do conselho/)).toHaveValue('');
+
+    await userEvent.type(
+      screen.getByLabelText('E-mail da síndica ou administração'),
+      'sindica@example.com'
+    );
+    await userEvent.type(
+      screen.getByLabelText(/E-mails do conselho/),
+      'c1@example.com, c2@example.com'
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar e-mails' }));
+    await waitFor(() =>
+      expect(setSyndicEmail).toHaveBeenCalledWith('sindica@example.com', [
+        'c1@example.com',
+        'c2@example.com',
+      ])
+    );
+    expect(await screen.findByRole('link', { name: 'Abrir no e-mail' })).toBeInTheDocument();
+  });
+
+  it('texto que não cabe no link: abre sem corpo, avisa e copia', async () => {
+    const body = 'Descrição longa. '.repeat(500);
+    vi.mocked(previewBatch).mockResolvedValue({
+      text: 'x',
+      count: 2,
+      email: { subject: 'S', body },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Preparar e-mail' }));
+    const mail = await screen.findByRole('link', { name: 'Abrir no e-mail' });
+    expect(mail.getAttribute('href')).not.toContain('body=');
+    expect(screen.getByRole('note')).toHaveTextContent('você cola no corpo do e-mail');
+    await userEvent.click(mail);
+    expect(writeText).toHaveBeenCalledWith(body);
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Texto copiado: cole no corpo do e-mail.')
+    );
+  });
+
+  it('salva o WhatsApp da síndica (opcional)', async () => {
     vi.mocked(setSyndicPhone).mockResolvedValue({
       source: 'SETTING',
       available: true,
@@ -234,12 +347,20 @@ describe('ComplaintForwardPage', () => {
       configuredPhone: '11977776666',
     });
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Gerar texto' }));
-    expect(await screen.findByRole('button', { name: 'Enviar para a síndica' })).toBeDisabled();
-    expect(screen.getAllByText(/Não há para onde enviar/).length).toBeGreaterThan(0);
-    await userEvent.type(screen.getByLabelText('WhatsApp da síndica'), '11977776666');
+    await userEvent.type(await screen.findByLabelText('Número com DDD'), '11977776666');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar número' }));
     await waitFor(() => expect(setSyndicPhone).toHaveBeenCalledWith('11977776666'));
-    expect(await screen.findByRole('button', { name: 'Enviar para a síndica' })).toBeEnabled();
+  });
+
+  it('sem aceitas: diz de onde elas vêm', async () => {
+    vi.mocked(adminQueue).mockResolvedValue({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      number: 0,
+    });
+    renderPage();
+    expect(await screen.findByText(/Nenhuma reclamação aceita aguardando envio/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Preparar e-mail' })).not.toBeInTheDocument();
   });
 });

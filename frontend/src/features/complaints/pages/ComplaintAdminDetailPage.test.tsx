@@ -16,7 +16,10 @@ vi.mock('../api/complaintsApi', async (orig) => {
     adminResolve: vi.fn(),
     adminSetSyndicResponse: vi.fn(),
     adminDisapprove: vi.fn(),
-    chargeSyndic: vi.fn(),
+    confirmChargeByEmail: vi.fn(),
+    getSyndicContact: vi.fn(),
+    getSyndicEmail: vi.fn(),
+    previewChargeEmail: vi.fn(),
     getCatalog: vi.fn(),
   };
 });
@@ -29,7 +32,10 @@ import {
   adminSetDueDate,
   adminSetSyndicResponse,
   adminDisapprove,
-  chargeSyndic,
+  confirmChargeByEmail,
+  getSyndicContact,
+  getSyndicEmail,
+  previewChargeEmail,
   getCatalog,
   type AdminComplaintDetail,
   type ComplaintStatus,
@@ -124,7 +130,7 @@ describe('ComplaintAdminDetailPage', () => {
   it('aceita: leva à tela de enviar para a síndica', async () => {
     vi.mocked(adminDetail).mockResolvedValue(detail('READY'));
     renderAt();
-    expect(await screen.findByRole('link', { name: 'Enviar para a síndica' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Encaminhar à síndica' })).toHaveAttribute(
       'href',
       '/admin/reclamacoes/encaminhar'
     );
@@ -183,11 +189,20 @@ describe('ComplaintAdminDetailPage', () => {
         ...d,
         complaint: { ...d.complaint, lastChargedAt: '2026-12-29T15:00:00Z' },
       });
-    vi.mocked(chargeSyndic).mockResolvedValue({ count: 1, chargedAt: '2026-12-29T15:00:00Z' });
+    vi.mocked(previewChargeEmail).mockResolvedValue({ subject: 'Retorno', body: 'Item #7' });
+    vi.mocked(getSyndicEmail).mockResolvedValue({ to: 's@example.com', cc: [] });
+    vi.mocked(getSyndicContact).mockRejectedValue(new Error('fora'));
+    vi.mocked(confirmChargeByEmail).mockResolvedValue({
+      count: 1,
+      chargedAt: '2026-12-29T15:00:00Z',
+    });
     renderAt();
     expect(await screen.findByText('A síndica ainda não foi cobrada.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Cobrar síndica' }));
-    await waitFor(() => expect(chargeSyndic).toHaveBeenCalledWith(['c1']));
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Já enviei, registrar cobrança' })
+    );
+    await waitFor(() => expect(confirmChargeByEmail).toHaveBeenCalledWith(['c1'], 'Item #7'));
     expect(await screen.findByText('Última cobrança em 29/12/2026')).toBeInTheDocument();
   });
 
@@ -233,5 +248,33 @@ describe('ComplaintAdminDetailPage', () => {
       await screen.findByText(/Gestor: Encaminhada → Resolvida \(em nome da síndica\)/)
     ).toBeInTheDocument();
     expect(screen.getByText(/Avaliação do morador: ★★★★ \(4\/5\) — Rápido/)).toBeInTheDocument();
+  });
+
+  it('histórico diz por onde foi encaminhada e cobrada', async () => {
+    const d = detail('FORWARDED');
+    const event = {
+      actorName: 'Gestor',
+      fromValue: null,
+      toValue: null,
+      createdAt: '2026-12-20T12:00:00Z',
+    };
+    vi.mocked(adminDetail).mockResolvedValue({
+      ...d,
+      events: [
+        {
+          ...event,
+          kind: 'STATUS_CHANGED',
+          fromValue: 'READY',
+          toValue: 'FORWARDED',
+          channel: 'EMAIL',
+        },
+        { ...event, kind: 'CHARGED', channel: 'EMAIL' },
+        { ...event, kind: 'CHARGED' },
+      ],
+    });
+    renderAt();
+    expect(await screen.findByText(/→ Encaminhada por e-mail$/)).toBeInTheDocument();
+    expect(screen.getByText('Gestor cobrou a síndica por e-mail')).toBeInTheDocument();
+    expect(screen.getByText('Gestor cobrou a síndica')).toBeInTheDocument();
   });
 });

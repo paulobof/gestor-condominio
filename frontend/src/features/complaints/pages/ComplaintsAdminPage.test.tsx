@@ -7,11 +7,26 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 vi.mock('../api/complaintsApi', async (orig) => {
   const actual = await orig<typeof import('../api/complaintsApi')>();
-  return { ...actual, adminQueue: vi.fn(), chargeSyndic: vi.fn() };
+  return {
+    ...actual,
+    adminQueue: vi.fn(),
+    confirmChargeByEmail: vi.fn(),
+    getSyndicContact: vi.fn(),
+    getSyndicEmail: vi.fn(),
+    previewChargeEmail: vi.fn(),
+  };
 });
 
 import { ComplaintsAdminPage } from './ComplaintsAdminPage';
-import { adminQueue, chargeSyndic, STATUS_LABEL, type Complaint } from '../api/complaintsApi';
+import {
+  adminQueue,
+  confirmChargeByEmail,
+  getSyndicContact,
+  getSyndicEmail,
+  previewChargeEmail,
+  STATUS_LABEL,
+  type Complaint,
+} from '../api/complaintsApi';
 
 const c: Complaint = {
   id: 'c1',
@@ -82,10 +97,10 @@ describe('ComplaintsAdminPage', () => {
       </MemoryRouter>
     );
     await screen.findByText(/Ana Souza/);
-    expect(screen.queryByRole('link', { name: 'Enviar para a síndica' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Preparar e-mail' })).toBeNull();
     await userEvent.click(screen.getByRole('tab', { name: 'Aceitas' }));
     expect(adminQueue).toHaveBeenLastCalledWith(['READY'], 0);
-    expect(await screen.findByRole('link', { name: 'Enviar para a síndica' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Preparar e-mail' })).toHaveAttribute(
       'href',
       '/admin/reclamacoes/encaminhar'
     );
@@ -165,7 +180,13 @@ describe('ComplaintsAdminPage', () => {
         },
       ]) as never
     );
-    vi.mocked(chargeSyndic).mockResolvedValue({ count: 1, chargedAt: '2026-12-30T12:00:00Z' });
+    vi.mocked(previewChargeEmail).mockResolvedValue({ subject: 'Retorno', body: 'Item #7' });
+    vi.mocked(getSyndicEmail).mockResolvedValue({ to: 's@example.com', cc: [] });
+    vi.mocked(getSyndicContact).mockRejectedValue(new Error('fora'));
+    vi.mocked(confirmChargeByEmail).mockResolvedValue({
+      count: 1,
+      chargedAt: '2026-12-30T12:00:00Z',
+    });
     render(
       <MemoryRouter>
         <ComplaintsAdminPage />
@@ -174,7 +195,9 @@ describe('ComplaintsAdminPage', () => {
     await userEvent.click(await screen.findByRole('tab', { name: 'Encaminhadas' }));
     expect(await screen.findByText('Última cobrança em 28/12/2026')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Cobrar síndica (1)' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar cobrança por WhatsApp' }));
-    expect(chargeSyndic).toHaveBeenCalledWith(['c1']);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Já enviei, registrar cobrança' })
+    );
+    expect(confirmChargeByEmail).toHaveBeenCalledWith(['c1'], 'Item #7');
   });
 });

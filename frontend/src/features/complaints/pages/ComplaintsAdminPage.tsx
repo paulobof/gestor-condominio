@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Send, ListTree } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,14 +7,13 @@ import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStat
 import { TabBar, TabPanel } from '@/components/list/TabBar';
 import {
   adminQueue,
-  backendMessage,
-  chargeSyndic,
   isChargeable,
   type AdminComplaintRow,
   type ComplaintStatus,
 } from '../api/complaintsApi';
 import { formatInstantBR, todayIsoSP } from '@/lib/date';
 import { ComplaintList } from '../components/ComplaintList';
+import { SyndicCharge } from '../components/SyndicCharge';
 
 const TABS: { key: string; label: string; statuses: ComplaintStatus[] }[] = [
   { key: 'pending', label: 'Pendentes', statuses: ['OPEN', 'IN_REVIEW'] },
@@ -36,8 +34,6 @@ export function ComplaintsAdminPage() {
   const [page, setPage] = useState({ number: 0, totalPages: 1 });
   const [loadingMore, setLoadingMore] = useState(false);
   const [reload, setReload] = useState(0);
-  const [confirmingCharge, setConfirmingCharge] = useState(false);
-  const [charging, setCharging] = useState(false);
   const refresh = useCallback(() => setReload((n) => n + 1), []);
 
   useEffect(() => {
@@ -64,20 +60,6 @@ export function ComplaintsAdminPage() {
 
   const today = todayIsoSP();
   const chargeable = rows.filter((r) => isChargeable(r.complaint, today)).map((r) => r.complaint);
-
-  const chargeAll = async () => {
-    setCharging(true);
-    try {
-      const r = await chargeSyndic(chargeable.map((c) => c.id));
-      toast.success(`Cobrança enviada à síndica (${r.count} reclamação(ões)).`);
-      setConfirmingCharge(false);
-      refresh();
-    } catch (err) {
-      toast.error(backendMessage(err, 'Não foi possível cobrar a síndica.'));
-    } finally {
-      setCharging(false);
-    }
-  };
 
   const loadMore = () => {
     setLoadingMore(true);
@@ -122,47 +104,26 @@ export function ComplaintsAdminPage() {
         {tab.key === 'accepted' && !loading && rows.length > 0 && (
           <div className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm">
-              Aceitas e ainda não enviadas à síndica. Ela só vê depois do envio.
+              Aceitas e ainda não levadas à síndica. O app monta o e-mail para você enviar.
             </p>
             <Button asChild className="min-h-[44px]">
               <Link to="/admin/reclamacoes/encaminhar">
-                <Send aria-hidden="true" /> Enviar para a síndica
+                <Send aria-hidden="true" /> Preparar e-mail
               </Link>
             </Button>
           </div>
         )}
 
         {tab.key === 'forwarded' && !loading && chargeable.length > 0 && (
-          <div className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-3 rounded-md border p-3">
             <p className="text-sm">
               {chargeable.length} encaminhada(s) sem resposta da síndica ou com prazo vencido.
             </p>
-            {!confirmingCharge ? (
-              <Button
-                variant="outline"
-                className="min-h-[44px]"
-                onClick={() => setConfirmingCharge(true)}
-              >
-                Cobrar síndica ({chargeable.length})
-              </Button>
-            ) : (
-              <div
-                role="alertdialog"
-                aria-label="Confirmar cobrança"
-                className="flex flex-wrap gap-2"
-              >
-                <Button className="min-h-[44px]" disabled={charging} onClick={chargeAll}>
-                  Enviar cobrança por WhatsApp
-                </Button>
-                <Button
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => setConfirmingCharge(false)}
-                >
-                  Voltar
-                </Button>
-              </div>
-            )}
+            <SyndicCharge
+              ids={chargeable.map((c) => c.id)}
+              label={`Cobrar síndica (${chargeable.length})`}
+              onCharged={refresh}
+            />
           </div>
         )}
 

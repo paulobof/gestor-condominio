@@ -37,7 +37,7 @@ export function SyndicComplaintsPage() {
         <ErrorState onRetry={() => load(0)}>Não foi possível carregar as reclamações.</ErrorState>
       )}
       {!loading && !error && rows.length === 0 && (
-        <EmptyState>Nenhuma reclamação aguardando você.</EmptyState>
+        <EmptyState>Nenhuma reclamação encaminhada aguardando retorno da síndica.</EmptyState>
       )}
       <ComplaintList
         rows={rows}
@@ -45,7 +45,7 @@ export function SyndicComplaintsPage() {
         complaintOf={(c) => c}
         basePath="/sindica/reclamacoes"
         photoPath={syndicComplaintPhotoPath}
-        meta={(c) => c.syndicResponse && <p className="text-sm">Você já respondeu</p>}
+        meta={(c) => c.syndicResponse && <p className="text-sm">Já respondida</p>}
       />
       {!loading && page.number + 1 < page.totalPages && (
         <Button variant="outline" className="min-h-[44px]" onClick={() => load(page.number + 1)}>

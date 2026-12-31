@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { DataList, type Column } from '@/components/list/DataList';
 import { ListCard } from '@/components/list/ListCard';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
+import { SearchField } from '@/components/list/DataTable';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { Input } from '@/components/ui/input';
+import { useIsTableScreen } from '@/lib/useIsDesktop';
+import { useRecords } from '@/lib/useRecords';
 import { useAuth } from '@/features/auth/useAuth';
 import { inviteResentMessage, inviteSentMessage } from '@/lib/invite';
 import { PendingPasswordBadge } from '@/components/PendingPasswordBadge';
@@ -59,16 +62,25 @@ export function AccessManagementPage() {
   const isAdmin = user?.roles?.includes(ADMIN_ROLE) ?? false;
 
   const [roles, setRoles] = useState<RoleOption[]>([]);
+  const desktop = useIsTableScreen();
   const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<UserAccessRow[]>([]);
-  const [page, setPage] = useState(0);
-  const [last, setLast] = useState(true);
-  const [loading, setLoading] = useState(true);
+  // A busca é no servidor (inclui o e-mail, que não vem na lista): espera a pessoa parar de digitar.
+  const [term, setTerm] = useState('');
+  const fetchPage = useCallback(
+    (page: number, size = PAGE_SIZE) => listUsers(term, page, size),
+    [term]
+  );
+  const list = useRecords<UserAccessRow>(fetchPage, desktop, true);
+  const { rows, setRows, refresh } = list;
   const [selected, setSelected] = useState<UserAccessRow | null>(null);
-  const [editing, setEditing] = useState<UserAccessRow | null>(null);
+  // Edição no endereço: o nome na tabela é um link de verdade e o "voltar" do navegador fecha.
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const editingId = canManage ? params.get('usuario') : null;
+  const editTo = (id: string) => `?usuario=${id}`;
+  const closeEdit = () => setParams({}, { replace: true });
   const [roleIds, setRoleIds] = useState<Set<number>>(new Set());
   const [pending, setPending] = useState<Set<number>>(new Set());
-  const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -77,28 +89,11 @@ export function AccessManagementPage() {
       .catch(() => toast.error('Erro ao carregar os perfis de acesso.'));
   }, []);
 
-  const load = useCallback(async (q: string, p: number, append: boolean) => {
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await listUsers(q, p, PAGE_SIZE);
-      setRows((prev) => (append ? [...prev, ...res.content] : res.content));
-      setPage(res.number);
-      setLast(res.last);
-    } catch {
-      setFailed(true);
-      toast.error('Erro ao carregar usuários.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    const t = setTimeout(() => {
-      void load(query, 0, false);
-    }, 300);
+    if (query === term) return;
+    const t = setTimeout(() => setTerm(query), 300);
     return () => clearTimeout(t);
-  }, [query, load]);
+  }, [query, term]);
 
   const openRoles = async (u: UserAccessRow) => {
     setRoleIds(new Set());
@@ -157,14 +152,14 @@ export function AccessManagementPage() {
   const onDelete = async (id: string) => {
     try {
       await deleteUser(id);
-      setRows((prev) => prev.filter((r) => r.id !== id));
+      refresh();
       toast.success('Usuário excluído.');
     } catch (err) {
       toast.error(errorMessage(err, 'Falha ao excluir usuário.'));
     }
   };
 
-  const showList = !selected && !editing && !adding;
+  const showList = !selected && !editingId && !adding;
 
   const roleBadges = (u: UserAccessRow) =>
     u.roles.length > 0 && (
@@ -187,7 +182,7 @@ export function AccessManagementPage() {
         </Button>
       )}
       {canManage && (
-        <Button type="button" variant="outline" onClick={() => setEditing(u)}>
+        <Button type="button" variant="outline" onClick={() => navigate(editTo(u.id))}>
           Dados
         </Button>
       )}
@@ -196,27 +191,40 @@ export function AccessManagementPage() {
   );
   const none = <span className="text-muted-foreground">—</span>;
   const columns: Column<UserAccessRow>[] = [
-    { header: 'Nome', cell: (u) => <span className="font-medium">{u.displayName}</span> },
-    { header: 'Unidade', className: 'whitespace-nowrap', cell: (u) => u.unitLabel || none },
     {
-      header: 'Telefone',
-      className: 'whitespace-nowrap tabular-nums',
-      cell: (u) => u.phone || none,
+      header: 'Nome',
+      sort: (u) => u.displayName,
+      cell: (u) =>
+        canManage ? (
+          <Link
+            to={editTo(u.id)}
+            className="inline-flex min-h-7 items-center rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {u.displayName}
+          </Link>
+        ) : (
+          <span className="font-medium">{u.displayName}</span>
+        ),
     },
-    { header: 'Perfis', cell: (u) => roleBadges(u) || none },
+    {
+      header: 'Unidade',
+      className: 'w-28',
+      sort: (u) => u.unitLabel,
+      cell: (u) => u.unitLabel || none,
+    },
+    { header: 'Telefone', className: 'w-40 tabular-nums', cell: (u) => u.phone || none },
+    {
+      header: 'Perfis',
+      sort: (u) => u.roles.map((r) => r.label).join(', '),
+      cell: (u) => roleBadges(u) || none,
+    },
     ...(canAssign || canManage
-      ? [
-          {
-            header: 'Ações',
-            headerHidden: true,
-            cell: (u: UserAccessRow) => <div className="flex justify-end gap-1">{actions(u)}</div>,
-          },
-        ]
+      ? [{ header: 'Ações', className: 'w-64', actions: true, cell: actions }]
       : []),
   ];
 
   return (
-    <Page variant="list">
+    <Page variant={showList ? 'table' : 'form'}>
       <PageHeader
         title="Gestão de usuários"
         accent="ink"
@@ -232,34 +240,41 @@ export function AccessManagementPage() {
 
       {showList && (
         <>
-          <div className="max-w-xl">
-            <label htmlFor="user-search" className="sr-only">
-              Buscar usuário por nome, e-mail ou ap
-            </label>
-            <Input
-              id="user-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por nome, e-mail ou ap"
-            />
-          </div>
-
-          {loading && rows.length === 0 && <ListSkeleton />}
-          {!loading && failed && rows.length === 0 && (
-            <ErrorState onRetry={() => void load(query, 0, false)}>
-              Não foi possível carregar os usuários.
-            </ErrorState>
-          )}
-          {!loading && !failed && rows.length === 0 && (
-            <EmptyState>Nenhum usuário encontrado.</EmptyState>
+          {!desktop && (
+            <div className="max-w-xl">
+              <label htmlFor="user-search" className="sr-only">
+                Buscar usuário por nome, e-mail ou ap
+              </label>
+              <Input
+                id="user-search"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar por nome, e-mail ou ap"
+              />
+            </div>
           )}
 
           <DataList
             rows={rows}
             getKey={(u) => u.id}
             caption="Usuários"
+            noun={['usuário', 'usuários']}
+            total={list.total}
+            loading={list.loading}
+            error={list.error && 'Não foi possível carregar os usuários.'}
+            onRetry={refresh}
+            empty="Nenhum usuário encontrado."
             columns={columns}
+            toolbar={
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                placeholder="Buscar nome, e-mail ou ap"
+              />
+            }
+            filters={[{ label: 'Perfil', value: (u) => u.roles.map((r) => r.label) }]}
+            onOpen={canManage ? (u) => navigate(editTo(u.id)) : undefined}
             card={(u) => (
               <ListCard title={u.displayName} actions={(canAssign || canManage) && actions(u)}>
                 {(u.unitLabel || u.phone) && (
@@ -273,13 +288,13 @@ export function AccessManagementPage() {
             )}
           />
 
-          {!last && (
+          {!list.loading && list.hasMore && (
             <Button
               type="button"
               variant="outline"
               className="w-full sm:w-auto"
-              disabled={loading}
-              onClick={() => void load(query, page + 1, true)}
+              disabled={list.loadingMore}
+              onClick={list.loadMore}
             >
               Carregar mais
             </Button>
@@ -293,20 +308,22 @@ export function AccessManagementPage() {
           onDone={() => {
             setAdding(false);
             setQuery('');
-            void load('', 0, false);
+            setTerm('');
+            refresh();
           }}
           onCancel={() => setAdding(false)}
         />
       )}
 
-      {editing && (
+      {editingId && !adding && !selected && (
         <EditUserForm
-          userId={editing.id}
+          key={editingId}
+          userId={editingId}
           onDone={() => {
-            setEditing(null);
-            void load(query, 0, false);
+            closeEdit();
+            refresh();
           }}
-          onCancel={() => setEditing(null)}
+          onCancel={closeEdit}
         />
       )}
 

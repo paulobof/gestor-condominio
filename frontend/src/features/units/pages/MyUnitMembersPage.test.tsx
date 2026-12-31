@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/unitMembersApi', () => ({
   listMembers: vi.fn(),
@@ -76,7 +78,7 @@ beforeEach(() => {
 
 describe('MyUnitMembersPage — lista', () => {
   it('mostra o título e a lista de moradores com nome, e-mail e telefone', async () => {
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     expect(
       screen.getByRole('heading', { name: /moradores da minha unidade/i })
     ).toBeInTheDocument();
@@ -87,13 +89,13 @@ describe('MyUnitMembersPage — lista', () => {
 
   it('mostra estado vazio quando não há moradores', async () => {
     listMock.mockResolvedValue([]);
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     expect(await screen.findByText(/nenhum morador/i)).toBeInTheDocument();
   });
 
   it('avisa quando a listagem falha', async () => {
     listMock.mockRejectedValue(new Error('boom'));
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
 });
@@ -109,7 +111,7 @@ describe('MyUnitMembersPage — convite pendente', () => {
 
   it('mostra "Aguardando criar senha" e "Reenviar link" só para quem não criou a senha', async () => {
     listMock.mockResolvedValue([MEMBER, PENDING]);
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Caio Reis');
 
     expect(screen.getAllByText('Aguardando criar senha')).toHaveLength(1);
@@ -123,7 +125,7 @@ describe('MyUnitMembersPage — convite pendente', () => {
     listMock.mockResolvedValue([PENDING]);
     resendMock.mockResolvedValue({ inviteSentTo: '•••• 6666' });
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Caio Reis');
 
     await user.click(screen.getByRole('button', { name: /reenviar link para caio reis/i }));
@@ -138,7 +140,7 @@ describe('MyUnitMembersPage — convite pendente', () => {
     listMock.mockResolvedValue([PENDING]);
     resendMock.mockRejectedValue({ response: { data: { message: 'Já criou a senha.' } } });
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Caio Reis');
 
     await user.click(screen.getByRole('button', { name: /reenviar link para caio reis/i }));
@@ -149,7 +151,7 @@ describe('MyUnitMembersPage — convite pendente', () => {
   it('sem RESIDENT_MANAGE não mostra o botão de reenviar', async () => {
     setAuth([]);
     listMock.mockResolvedValue([PENDING]);
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Caio Reis');
     expect(screen.queryByRole('button', { name: /reenviar link/i })).not.toBeInTheDocument();
   });
@@ -158,7 +160,7 @@ describe('MyUnitMembersPage — convite pendente', () => {
 describe('MyUnitMembersPage — adicionar', () => {
   it('cadastra e avisa que o link para criar a senha foi pelo WhatsApp (sem senha)', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /adicionar morador/i }));
 
@@ -186,7 +188,7 @@ describe('MyUnitMembersPage — adicionar', () => {
 
   it('"Concluir" volta para a lista e recarrega', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /adicionar morador/i }));
     await user.type(screen.getByLabelText('Nome'), 'Novo Morador');
@@ -205,7 +207,7 @@ describe('MyUnitMembersPage — adicionar', () => {
   it('avisa quando o cadastro falha', async () => {
     createMock.mockRejectedValue({ response: { data: { message: 'E-mail já usado.' } } });
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /adicionar morador/i }));
     await user.type(screen.getByLabelText('Nome'), 'Novo Morador');
@@ -220,7 +222,7 @@ describe('MyUnitMembersPage — adicionar', () => {
 describe('MyUnitMembersPage — editar', () => {
   it('"Dados" abre o form preenchido e salvar chama updateMember', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
 
@@ -235,7 +237,7 @@ describe('MyUnitMembersPage — editar', () => {
 
   it('"Dados" carrega gênero e data de nascimento salvos e os preserva ao salvar', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
 
@@ -255,7 +257,7 @@ describe('MyUnitMembersPage — editar', () => {
 
   it('cancelar a edição volta para a lista sem salvar', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
     await screen.findByDisplayValue('bia@x.com');
@@ -268,7 +270,7 @@ describe('MyUnitMembersPage — editar', () => {
 describe('MyUnitMembersPage — excluir e gating', () => {
   it('excluir pede confirmação e então chama deleteMember', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /excluir bia souza/i }));
     await user.click(screen.getByRole('button', { name: /^confirmar$/i }));
@@ -278,7 +280,7 @@ describe('MyUnitMembersPage — excluir e gating', () => {
 
   it('cancelar a confirmação não exclui', async () => {
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /excluir bia souza/i }));
     await user.click(screen.getByRole('button', { name: /^cancelar$/i }));
@@ -288,7 +290,7 @@ describe('MyUnitMembersPage — excluir e gating', () => {
 
   it('sem RESIDENT_MANAGE esconde os botões de ação mas mostra a lista', async () => {
     setAuth([]);
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     expect(screen.queryByRole('button', { name: /adicionar morador/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^dados$/i })).not.toBeInTheDocument();
@@ -303,7 +305,7 @@ describe('MyUnitMembersPage — multi-unidade', () => {
       { unitId: 'uA', code: '702A' },
       { unitId: 'uB', code: '702B' },
     ]);
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /adicionar morador/i }));
 
@@ -325,9 +327,25 @@ describe('MyUnitMembersPage — multi-unidade', () => {
   it('com uma única unidade, não mostra o seletor de unidade', async () => {
     unitsMock.mockResolvedValue([{ unitId: 'uA', code: '702A' }]);
     const user = userEvent.setup();
-    render(<MyUnitMembersPage />);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
     await screen.findByText('Bia Souza');
     await user.click(screen.getByRole('button', { name: /adicionar morador/i }));
     expect(screen.queryByLabelText('Unidade')).not.toBeInTheDocument();
+  });
+});
+
+describe('MyUnitMembersPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('nome é link que abre os dados; busca filtra a tabela', async () => {
+    stubScreen(true);
+    listMock.mockResolvedValue([MEMBER, { ...MEMBER, id: 'm2', fullName: 'Caio Reis' }]);
+    render(<MyUnitMembersPage />, { wrapper: MemoryRouter });
+    await screen.findByRole('table', { name: 'Moradores da unidade' });
+    await userEvent.type(screen.getByRole('searchbox'), 'caio');
+    expect(screen.queryByText('Bia Souza')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Caio Reis' }));
+    expect(await screen.findByText('Editar dados')).toBeInTheDocument();
+    expect(detailMock).toHaveBeenCalledWith('m2');
   });
 });

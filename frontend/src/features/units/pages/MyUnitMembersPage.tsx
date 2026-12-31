@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { DataList, type Column } from '@/components/list/DataList';
 import { ListCard } from '@/components/list/ListCard';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { ConfirmDeleteButton } from '@/components/list/ConfirmDeleteButton';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -47,7 +47,12 @@ export function MyUnitMembersPage() {
   const [rows, setRows] = useState<UnitMember[]>([]);
   const [units, setUnits] = useState<MyUnit[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState<UnitMember | null>(null);
+  // Edição no endereço: o nome na tabela é um link de verdade e o "voltar" do navegador fecha.
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const editing = canManage ? rows.find((r) => r.id === params.get('morador')) : undefined;
+  const editTo = (id: string) => `?morador=${id}`;
+  const closeEdit = () => setParams({}, { replace: true });
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState(false);
   const [requests, setRequests] = useState<UnitJoinRequest[]>([]);
@@ -154,7 +159,7 @@ export function MyUnitMembersPage() {
           Reenviar link
         </Button>
       )}
-      <Button type="button" variant="outline" onClick={() => setEditing(m)}>
+      <Button type="button" variant="outline" onClick={() => navigate(editTo(m.id))}>
         Dados
       </Button>
       <ConfirmDeleteButton name={m.fullName} onConfirm={() => onDelete(m.id)} />
@@ -163,29 +168,78 @@ export function MyUnitMembersPage() {
   const columns: Column<UnitMember>[] = [
     {
       header: 'Nome',
+      sort: (m) => m.fullName,
       cell: (m) => (
-        <span className="font-medium">
-          {m.fullName}
-          {unitTag(m.unitCode)}
+        <>
+          {canManage ? (
+            <Link
+              to={editTo(m.id)}
+              className="inline-flex min-h-7 items-center rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {m.fullName}
+            </Link>
+          ) : (
+            <span className="font-medium">{m.fullName}</span>
+          )}
           {m.pendingPassword && <PendingPasswordBadge />}
-        </span>
+        </>
       ),
     },
-    { header: 'E-mail', cell: (m) => m.email },
-    { header: 'Telefone', className: 'whitespace-nowrap tabular-nums', cell: (m) => m.phone },
-    ...(canManage
+    ...(multiUnit
       ? [
           {
-            header: 'Ações',
-            headerHidden: true,
-            cell: (m: UnitMember) => <div className="flex justify-end gap-1">{actions(m)}</div>,
+            header: 'Unidade',
+            className: 'w-28',
+            sort: (m: UnitMember) => m.unitCode,
+            cell: (m: UnitMember) => m.unitCode ?? '—',
           },
         ]
       : []),
+    { header: 'E-mail', sort: (m) => m.email, cell: (m) => m.email },
+    { header: 'Telefone', className: 'w-40 tabular-nums', cell: (m) => m.phone },
+    ...(canManage
+      ? [{ header: 'Ações', className: 'w-[17rem]', actions: true, cell: actions }]
+      : []),
+  ];
+  const requestActions = (r: UnitJoinRequest) => (
+    <>
+      <Button
+        type="button"
+        disabled={decidingId === r.id}
+        aria-label={`Aprovar ${r.fullName}`}
+        onClick={() => void decide(r, true)}
+      >
+        Aprovar
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={decidingId === r.id}
+        aria-label={`Recusar ${r.fullName}`}
+        onClick={() => void decide(r, false)}
+      >
+        Recusar
+      </Button>
+    </>
+  );
+  const requestColumns: Column<UnitJoinRequest>[] = [
+    { header: 'Nome', cell: (r) => <span className="font-medium">{r.fullName}</span> },
+    ...(multiUnit
+      ? [
+          {
+            header: 'Unidade',
+            className: 'w-28',
+            cell: (r: UnitJoinRequest) => r.unitCode ?? '—',
+          },
+        ]
+      : []),
+    { header: 'E-mail', cell: (r) => r.email ?? '—' },
+    { header: 'Telefone', className: 'w-40 tabular-nums', cell: (r) => r.phone ?? '—' },
+    { header: 'Ações', className: 'w-[17rem]', actions: true, cell: requestActions },
   ];
 
   return (
-    <Page variant="list">
+    <Page variant={showList ? 'table' : 'form'}>
       <PageHeader
         title="Moradores da minha unidade"
         accent="ink"
@@ -207,64 +261,51 @@ export function MyUnitMembersPage() {
           <p className="mb-3 text-sm text-muted-foreground">
             Estas pessoas se cadastraram informando a sua unidade. Só entram se você aprovar.
           </p>
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {requests.map((r) => (
+          <DataList
+            rows={requests}
+            getKey={(r) => r.id}
+            caption="Pedidos de acesso"
+            columns={requestColumns}
+            cardsClassName="md:grid-cols-1"
+            card={(r) => (
               <ListCard
-                key={r.id}
                 title={
                   <>
                     {r.fullName}
                     {unitTag(r.unitCode)}
                   </>
                 }
-                actions={
-                  <>
-                    <Button
-                      type="button"
-                      disabled={decidingId === r.id}
-                      aria-label={`Aprovar ${r.fullName}`}
-                      onClick={() => void decide(r, true)}
-                    >
-                      Aprovar
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={decidingId === r.id}
-                      aria-label={`Recusar ${r.fullName}`}
-                      onClick={() => void decide(r, false)}
-                    >
-                      Recusar
-                    </Button>
-                  </>
-                }
+                actions={requestActions(r)}
               >
                 <p className="flex flex-wrap gap-x-3 text-muted-foreground">
                   {r.email && <span className="break-all">{r.email}</span>}
                   {r.phone && <span className="tabular-nums">{r.phone}</span>}
                 </p>
               </ListCard>
-            ))}
-          </ul>
+            )}
+          />
         </section>
       )}
 
       {showList && (
         <>
-          {loading && rows.length === 0 && <ListSkeleton rows={3} />}
-          {!loading && failed && (
-            <ErrorState onRetry={() => void load()}>
-              Não foi possível carregar os moradores.
-            </ErrorState>
-          )}
-          {!loading && !failed && rows.length === 0 && (
-            <EmptyState>Nenhum morador cadastrado nesta unidade.</EmptyState>
-          )}
           <DataList
             rows={rows}
             getKey={(m) => m.id}
             caption="Moradores da unidade"
+            noun={['morador', 'moradores']}
+            loading={loading}
+            error={failed && 'Não foi possível carregar os moradores.'}
+            onRetry={() => void load()}
+            empty="Nenhum morador cadastrado nesta unidade."
             columns={columns}
+            search={(m) => `${m.fullName} ${m.email} ${m.phone} ${m.unitCode ?? ''}`}
+            searchPlaceholder="Buscar por nome ou contato"
+            filters={[
+              { label: 'Unidade', value: (m) => m.unitCode },
+              { label: 'Acesso', value: (m) => (m.pendingPassword ? 'Senha pendente' : 'Ativo') },
+            ]}
+            onOpen={canManage ? (m) => navigate(editTo(m.id)) : undefined}
             card={(m) => (
               <ListCard
                 title={
@@ -299,12 +340,13 @@ export function MyUnitMembersPage() {
 
       {editing && (
         <EditMemberForm
+          key={editing.id}
           member={editing}
           onDone={() => {
-            setEditing(null);
+            closeEdit();
             void load();
           }}
-          onCancel={() => setEditing(null)}
+          onCancel={closeEdit}
         />
       )}
     </Page>

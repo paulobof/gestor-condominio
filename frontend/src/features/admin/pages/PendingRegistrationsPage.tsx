@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { DataList, type Column } from '@/components/list/DataList';
 import { ListCard } from '@/components/list/ListCard';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,32 +13,15 @@ import {
   type PendingRegistration,
 } from '../api/adminApi';
 import { Check, X } from 'lucide-react';
-import { formatDateBR } from '@/lib/date';
+import { formatDateBR, formatInstantBR } from '@/lib/date';
+import { useIsTableScreen } from '@/lib/useIsDesktop';
+import { useRecords } from '@/lib/useRecords';
 
 export function PendingRegistrationsPage() {
-  const [items, setItems] = useState<PendingRegistration[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const list = useRecords<PendingRegistration>(listPending, useIsTableScreen());
+  const { rows: items, refresh: reload } = list;
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
-
-  const reload = async () => {
-    setLoading(true);
-    setFailed(false);
-    try {
-      const data = await listPending();
-      setItems(data.content);
-    } catch {
-      setFailed(true);
-      toast.error('Erro ao carregar pendentes.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    reload();
-  }, []);
 
   useEffect(() => {
     if (rejecting) document.getElementById('reject-reason')?.focus();
@@ -113,39 +95,45 @@ export function PendingRegistrationsPage() {
       </div>
     );
   const columns: Column<PendingRegistration>[] = [
-    { header: 'Nome', cell: (it) => <span className="font-medium">{it.fullName}</span> },
-    { header: 'Unidade', className: 'whitespace-nowrap', cell: (it) => it.unitCode },
-    { header: 'E-mail', cell: (it) => it.email },
-    { header: 'Telefone', className: 'whitespace-nowrap tabular-nums', cell: (it) => it.phone },
+    {
+      header: 'Nome',
+      sort: (it) => it.fullName,
+      cell: (it) => <span className="font-medium">{it.fullName}</span>,
+    },
+    { header: 'Unidade', className: 'w-24', sort: (it) => it.unitCode, cell: (it) => it.unitCode },
+    { header: 'E-mail', sort: (it) => it.email, cell: (it) => it.email },
+    { header: 'Telefone', className: 'w-36 tabular-nums', cell: (it) => it.phone },
     {
       header: 'Nascimento',
-      wideOnly: true,
-      className: 'whitespace-nowrap tabular-nums',
+      from: 'wide',
+      className: 'w-28 tabular-nums',
+      sort: (it) => it.birthDate,
       cell: (it) => (it.birthDate ? formatDateBR(it.birthDate) : '—'),
     },
     {
-      header: 'Ações',
-      headerHidden: true,
-      cell: (it) => <div className="flex justify-end gap-1">{actions(it)}</div>,
+      header: 'Pedido em',
+      className: 'w-28 tabular-nums',
+      sort: (it) => it.createdAt,
+      cell: (it) => formatInstantBR(it.createdAt),
     },
+    { header: 'Ações', className: 'w-52', actions: true, cell: actions },
   ];
 
   return (
-    <Page variant="list">
+    <Page variant="table">
       <PageHeader title="Cadastros pendentes" accent="ink" />
-      {loading && items.length === 0 && <ListSkeleton rows={3} />}
-      {!loading && failed && (
-        <ErrorState onRetry={() => void reload()}>
-          Não foi possível carregar os cadastros pendentes.
-        </ErrorState>
-      )}
-      {!loading && !failed && items.length === 0 && (
-        <EmptyState>Nenhum cadastro pendente.</EmptyState>
-      )}
       <DataList
         rows={items}
         getKey={(it) => it.userId}
         caption="Cadastros pendentes"
+        noun={['cadastro', 'cadastros']}
+        total={list.total}
+        loading={list.loading}
+        error={list.error && 'Não foi possível carregar os cadastros pendentes.'}
+        onRetry={reload}
+        empty="Nenhum cadastro pendente."
+        search={(it) => `${it.fullName} ${it.unitCode} ${it.email} ${it.phone}`}
+        searchPlaceholder="Buscar nome ou contato"
         columns={columns}
         below={rejectForm}
         card={(it) => (
@@ -161,6 +149,11 @@ export function PendingRegistrationsPage() {
           </ListCard>
         )}
       />
+      {!list.loading && list.hasMore && (
+        <Button variant="outline" disabled={list.loadingMore} onClick={list.loadMore}>
+          Carregar mais
+        </Button>
+      )}
     </Page>
   );
 }

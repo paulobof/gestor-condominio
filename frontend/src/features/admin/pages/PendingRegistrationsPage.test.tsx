@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('../api/adminApi', () => ({
   listPending: vi.fn(),
@@ -40,5 +42,18 @@ describe('PendingRegistrationsPage', () => {
 
     expect(screen.getByText('02/01/1990')).toBeInTheDocument();
     expect(screen.queryByText('1990-01-02')).not.toBeInTheDocument();
+  });
+});
+
+describe('PendingRegistrationsPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('traz todas as páginas e pede o motivo logo abaixo da linha', async () => {
+    stubScreen(true);
+    render(<PendingRegistrationsPage />);
+    await screen.findByRole('table', { name: 'Cadastros pendentes' });
+    expect(listPendingMock).toHaveBeenCalledWith(0, 100);
+    await userEvent.click(screen.getByRole('button', { name: 'Rejeitar Fulano de Tal' }));
+    expect(screen.getByLabelText('Motivo da rejeição')).toHaveFocus();
   });
 });

@@ -13,7 +13,12 @@ export interface PendingRegistration {
 
 export async function listPending(page = 0, size = 20) {
   const r = await api.get('/registrations', { params: { page, size } });
-  return r.data as { content: PendingRegistration[]; totalElements: number };
+  return r.data as {
+    content: PendingRegistration[];
+    totalElements: number;
+    totalPages: number;
+    number: number;
+  };
 }
 
 export async function approveRegistration(userId: string) {

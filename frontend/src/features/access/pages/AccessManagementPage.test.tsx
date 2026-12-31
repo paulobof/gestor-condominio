@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/accessApi', () => ({
   listUsers: vi.fn(),
@@ -76,7 +78,7 @@ function setAuth(authorities: string[], roles: string[] = ['MANAGER']) {
 
 async function openAccessPanel() {
   const user = userEvent.setup();
-  render(<AccessManagementPage />);
+  render(<AccessManagementPage />, { wrapper: MemoryRouter });
   await screen.findByText('Ana Lima');
   await user.click(screen.getByRole('button', { name: /^acessos$/i }));
   return user;
@@ -118,7 +120,7 @@ beforeEach(() => {
 
 describe('AccessManagementPage', () => {
   it('mostra o título "Gestão de usuários" e a lista com telefone', async () => {
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     expect(screen.getByRole('heading', { name: /gestão de usuários/i })).toBeInTheDocument();
     expect(await screen.findByText('Ana Lima')).toBeInTheDocument();
     expect(screen.getByText('+5511988887777')).toBeInTheDocument();
@@ -126,7 +128,7 @@ describe('AccessManagementPage', () => {
 
   it('"Acessos" abre os toggles e marcar role chama assignRole', async () => {
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /^acessos$/i }));
     await user.click(await screen.findByLabelText('Editor do Mural'));
@@ -135,7 +137,7 @@ describe('AccessManagementPage', () => {
 
   it('"Dados" abre o form preenchido e salvar chama updateUser', async () => {
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
     expect(await screen.findByDisplayValue('ana@x.com')).toBeInTheDocument();
@@ -157,7 +159,7 @@ describe('AccessManagementPage', () => {
       pendingPassword: false,
     });
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
     await screen.findByDisplayValue('ana@x.com');
@@ -169,7 +171,7 @@ describe('AccessManagementPage', () => {
   it('abrir "Acessos" com erro no fetch fecha o painel e avisa', async () => {
     userRolesMock.mockRejectedValue(new Error('boom'));
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /^acessos$/i }));
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
@@ -181,7 +183,7 @@ describe('AccessManagementPage', () => {
 
   it('busca por ap chama listUsers com o termo', async () => {
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.type(screen.getByLabelText(/buscar/i), '101');
     await waitFor(() => expect(listMock).toHaveBeenCalledWith('101', 0, expect.anything()));
@@ -189,7 +191,7 @@ describe('AccessManagementPage', () => {
 
   it('criar usuário avisa que o link para criar a senha foi pelo WhatsApp (sem senha)', async () => {
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /adicionar usuário/i }));
     await user.type(screen.getByLabelText('Nome'), 'Caio Reis');
@@ -210,7 +212,7 @@ describe('AccessManagementPage', () => {
 
   it('sem USER_MANAGE esconde Dados/Excluir mas mostra Acessos', async () => {
     setAuth(['ROLE_ASSIGN']);
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     expect(screen.getByRole('button', { name: /^acessos$/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^dados$/i })).not.toBeInTheDocument();
@@ -230,7 +232,7 @@ describe('AccessManagementPage', () => {
     });
     resendMock.mockResolvedValue({ inviteSentTo: '•••• 7777' });
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
 
@@ -245,7 +247,7 @@ describe('AccessManagementPage', () => {
 
   it('"Dados" de quem já criou a senha não mostra reenviar', async () => {
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /^dados$/i }));
     await screen.findByDisplayValue('ana@x.com');
@@ -349,7 +351,7 @@ describe('AccessManagementPage', () => {
       { id: 11, name: 'ACCESS_MANAGER', label: 'Gestor de Acessos' },
     ]);
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /adicionar usuário/i }));
     expect(await screen.findByLabelText('Porteiro')).toBeInTheDocument();
@@ -362,7 +364,7 @@ describe('AccessManagementPage', () => {
       { id: 5, name: 'DOORMAN', label: 'Porteiro' },
     ]);
     const user = userEvent.setup();
-    render(<AccessManagementPage />);
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
     await screen.findByText('Ana Lima');
     await user.click(screen.getByRole('button', { name: /adicionar usuário/i }));
     await user.click(await screen.findByLabelText('Porteiro'));
@@ -372,5 +374,37 @@ describe('AccessManagementPage', () => {
     await user.click(screen.getByRole('button', { name: /^criar$/i }));
     await waitFor(() => expect(createMock).toHaveBeenCalled());
     expect(createMock.mock.calls[0][0].roleIds).toEqual(expect.arrayContaining([4, 5]));
+  });
+});
+
+describe('AccessManagementPage no computador', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tabela com todas as páginas, filtro por perfil e nome que é link para os dados', async () => {
+    stubScreen(true);
+    setAuth(['USER_MANAGE', 'ROLE_ASSIGN']);
+    rolesMock.mockResolvedValue(ROLES);
+    const row = (id: string, name: string, role: string): UserAccessRow => ({
+      id,
+      displayName: name,
+      unitLabel: 'T1-10',
+      phone: null,
+      roles: [{ id: 1, label: role }],
+    });
+    listMock
+      .mockResolvedValueOnce(pageOf([row('u1', 'Ana Lima', 'Morador')], false))
+      .mockResolvedValueOnce(pageOf([row('u2', 'Beto Reis', 'Porteiro')], true, 1));
+    getUserMock.mockReturnValue(new Promise(() => {}));
+    render(<AccessManagementPage />, { wrapper: MemoryRouter });
+    await screen.findByRole('table', { name: 'Usuários' });
+    expect(listMock).toHaveBeenNthCalledWith(1, '', 0, 100);
+    expect(listMock).toHaveBeenNthCalledWith(2, '', 1, 100);
+    expect(screen.getByRole('status')).toHaveTextContent('2 usuários');
+
+    await userEvent.selectOptions(screen.getByLabelText('Perfil'), 'Porteiro');
+    expect(screen.queryByText('Ana Lima')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Beto Reis' }));
+    expect(await screen.findByText('Editar dados')).toBeInTheDocument();
+    expect(getUserMock).toHaveBeenCalledWith('u2');
   });
 });

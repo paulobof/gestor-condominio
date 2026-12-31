@@ -208,12 +208,7 @@ export function ComplaintsPage() {
       )}
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {list.map((c) => (
-          <ComplaintCard
-            key={c.id}
-            c={c}
-            to={`/reclamacoes/${c.id}`}
-            showThumbnail={tab === 'board'}
-          />
+          <ComplaintCard key={c.id} c={c} to={`/reclamacoes/${c.id}`} />
         ))}
       </ul>
       {tab === 'board' && !loading && boardPage.number + 1 < boardPage.totalPages && (

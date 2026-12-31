@@ -32,11 +32,11 @@ const base: Complaint = {
   photos: [],
 };
 
-function renderCard(c: Complaint, showThumbnail = true) {
+function renderCard(c: Complaint) {
   return render(
     <MemoryRouter>
       <ul>
-        <ComplaintCard c={c} to="/reclamacoes/c1" showThumbnail={showThumbnail} />
+        <ComplaintCard c={c} to="/reclamacoes/c1" />
       </ul>
     </MemoryRouter>
   );
@@ -69,12 +69,6 @@ describe('ComplaintCard', () => {
 
   it('sem fotos não baixa nem mostra imagem', () => {
     renderCard(base);
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(api.get).not.toHaveBeenCalled();
-  });
-
-  it('sem showThumbnail não mostra miniatura', () => {
-    renderCard({ ...base, photos: [{ id: 'p1', ordering: 0, contentType: 'image/jpeg' }] }, false);
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
   });

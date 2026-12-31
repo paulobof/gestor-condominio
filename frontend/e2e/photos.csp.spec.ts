@@ -100,6 +100,47 @@ test('mural: miniatura aparece', async ({ page, mock }) => {
   await expectDecoded(page.getByRole('img', { name: 'Foto da reclamação #7' }));
 });
 
+for (const [tab, path] of [
+  ['Minhas reclamações', '/complaints/mine'],
+  ['Da minha unidade', '/complaints/unit'],
+]) {
+  test(`${tab}: miniatura aparece na lista`, async ({ page, mock }) => {
+    mock.get('/complaints/catalog', CATALOG);
+    mock.get('/complaints/board', { content: [], totalElements: 0, totalPages: 0, number: 0 });
+    mock.get(path, [{ ...COMPLAINT, status: 'OPEN' }]);
+    mockPhoto(mock, '/complaints/c1');
+    await page.goto('/reclamacoes');
+    await page.getByRole('tab', { name: tab }).click();
+    await expectDecoded(page.getByRole('img', { name: 'Foto da reclamação #7' }));
+  });
+}
+
+test('lista da gestão: miniatura aparece', async ({ page, mock }) => {
+  mock.get('/admin/complaints', {
+    content: [{ complaint: COMPLAINT, authorName: 'Ana', unitCode: 'T2-51' }],
+    totalElements: 1,
+    totalPages: 1,
+    number: 0,
+  });
+  mockPhoto(mock, '/complaints/c1');
+  await page.goto('/admin/reclamacoes');
+  await expectDecoded(page.getByRole('img', { name: 'Foto da reclamação #7' }));
+});
+
+test('lista da síndica: miniatura aparece pelo endpoint dela', async ({ page, mock }) => {
+  mock.user({ unitId: undefined, authorities: ['COMPLAINT_RESPOND'] });
+  mock.get('/syndic/complaints', {
+    content: [COMPLAINT],
+    totalElements: 1,
+    totalPages: 1,
+    number: 0,
+  });
+  mock.get(/\/api\/complaints\/c1\/photos\//, { code: 'NO_UNIT' }, 403);
+  mockPhoto(mock, '/syndic/complaints/c1');
+  await page.goto('/sindica/reclamacoes');
+  await expectDecoded(page.getByRole('img', { name: 'Foto da reclamação #7' }));
+});
+
 test('gestão: miniatura aparece e amplia', async ({ page, mock }) => {
   mock.get('/admin/complaints/c1', {
     complaint: COMPLAINT,

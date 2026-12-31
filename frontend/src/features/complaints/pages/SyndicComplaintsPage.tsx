@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { formatDateBR, formatInstantBR } from '@/lib/date';
-import { syndicList, type Complaint } from '../api/complaintsApi';
+import { syndicComplaintPhotoPath, syndicList, type Complaint } from '../api/complaintsApi';
+import { ComplaintThumbnail } from '../components/ComplaintThumbnail';
 
 /** Tela da síndica: só as reclamações encaminhadas a ela, sem autor nem unidade. */
 export function SyndicComplaintsPage() {
@@ -42,16 +43,19 @@ export function SyndicComplaintsPage() {
           <li key={c.id}>
             <Link
               to={`/sindica/reclamacoes/${c.id}`}
-              className="flex min-h-[44px] flex-col gap-1 rounded-lg border p-3 hover:bg-muted/50"
+              className="flex min-h-[44px] gap-3 rounded-lg border p-3 hover:bg-muted/50"
             >
-              <p className="font-medium">
-                #{c.code} {c.typeName} › {c.subtypeName} — {c.locationName}
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Encaminhada em {formatInstantBR(c.forwardedAt)}
-                {c.dueDate ? ` · prazo ${formatDateBR(c.dueDate)}` : ' · sem prazo'}
-                {c.syndicResponse ? ' · respondida' : ''}
-              </p>
+              <ComplaintThumbnail c={c} photoPath={syndicComplaintPhotoPath} />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="font-medium">
+                  #{c.code} {c.typeName} › {c.subtypeName} — {c.locationName}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Encaminhada em {formatInstantBR(c.forwardedAt)}
+                  {c.dueDate ? ` · prazo ${formatDateBR(c.dueDate)}` : ' · sem prazo'}
+                  {c.syndicResponse ? ' · respondida' : ''}
+                </p>
+              </div>
             </Link>
           </li>
         ))}

@@ -140,6 +140,16 @@ const router = createBrowserRouter([
   },
 ]);
 
+/** Chama `callback` depois de cada troca de tela. */
+export function onRouteChange(callback: () => void) {
+  let current = router.state.location;
+  router.subscribe(({ location }) => {
+    if (location === current) return;
+    current = location;
+    callback();
+  });
+}
+
 export function AppRouter() {
   return <RouterProvider router={router} />;
 }

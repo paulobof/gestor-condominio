@@ -13,6 +13,7 @@ import {
   type ComplaintStatus,
 } from '../api/complaintsApi';
 import { formatInstantBR, todayIsoSP } from '@/lib/date';
+import { ComplaintThumbnail } from '../components/ComplaintThumbnail';
 import { StatusBadge } from '../components/StatusBadge';
 
 const TABS: { key: string; label: string; statuses: ComplaintStatus[] }[] = [
@@ -157,24 +158,27 @@ export function ComplaintsAdminPage() {
           <li key={c.id}>
             <Link
               to={`/admin/reclamacoes/${c.id}`}
-              className="flex min-h-[44px] flex-col gap-1 rounded-lg border p-3 hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between"
+              className="flex min-h-[44px] gap-3 rounded-lg border p-3 hover:bg-muted/50"
             >
-              <div>
-                <p className="font-medium">
-                  #{c.code} {c.typeName} › {c.subtypeName} — {c.locationName}
-                </p>
-                {authorName && (
-                  <p className="text-sm text-muted-foreground">
-                    {authorName} · {unitCode ?? '—'}
+              <ComplaintThumbnail c={c} />
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-medium">
+                    #{c.code} {c.typeName} › {c.subtypeName} — {c.locationName}
                   </p>
-                )}
-                {c.status === 'FORWARDED' && c.lastChargedAt && (
-                  <p className="text-xs text-muted-foreground">
-                    Última cobrança em {formatInstantBR(c.lastChargedAt)}
-                  </p>
-                )}
+                  {authorName && (
+                    <p className="text-sm text-muted-foreground">
+                      {authorName} · {unitCode ?? '—'}
+                    </p>
+                  )}
+                  {c.status === 'FORWARDED' && c.lastChargedAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Última cobrança em {formatInstantBR(c.lastChargedAt)}
+                    </p>
+                  )}
+                </div>
+                <StatusBadge status={c.status} />
               </div>
-              <StatusBadge status={c.status} />
             </Link>
           </li>
         ))}

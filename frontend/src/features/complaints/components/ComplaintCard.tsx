@@ -1,21 +1,10 @@
 import { Link } from 'react-router-dom';
-import { RemotePhoto } from '@/components/photos/RemotePhoto';
 import { formatDateBR } from '@/lib/date';
-import { complaintPhotoPath, type Complaint } from '../api/complaintsApi';
+import type { Complaint } from '../api/complaintsApi';
+import { ComplaintThumbnail } from './ComplaintThumbnail';
 import { StatusBadge } from './StatusBadge';
 
-export function ComplaintCard({
-  c,
-  to,
-  showThumbnail = false,
-}: {
-  c: Complaint;
-  to: string;
-  showThumbnail?: boolean;
-}) {
-  const thumb = showThumbnail
-    ? [...c.photos].sort((a, b) => a.ordering - b.ordering)[0]
-    : undefined;
+export function ComplaintCard({ c, to }: { c: Complaint; to: string }) {
   return (
     <li>
       <Link
@@ -46,15 +35,7 @@ export function ComplaintCard({
             <p className="text-sm text-rose-800">Reprovada pela síndica: {c.disapprovalReason}</p>
           )}
         </div>
-        {thumb && (
-          <div className="h-16 w-16 shrink-0 self-start overflow-hidden rounded-md border bg-muted">
-            <RemotePhoto
-              path={complaintPhotoPath(c.id, thumb.id)}
-              alt={c.code != null ? `Foto da reclamação #${c.code}` : 'Foto da reclamação'}
-              zoomable={false}
-            />
-          </div>
-        )}
+        <ComplaintThumbnail c={c} />
       </Link>
     </li>
   );

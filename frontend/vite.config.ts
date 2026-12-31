@@ -40,10 +40,12 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          importScripts: ['sw-legacy.js'],
           // SPA fallback; nunca cachear chamadas à API (sempre rede).
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api/],
           globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+          globIgnores: ['sw-legacy.js'],
         },
       }),
     ],

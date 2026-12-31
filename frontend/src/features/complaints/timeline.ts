@@ -46,7 +46,7 @@ const END_LABEL: Partial<Record<ComplaintStatus, string>> = {
   REJECTED: 'Recusada pela gestão',
 };
 
-function progressOf(c: Complaint): ComplaintProgress {
+export function progressOf(c: Complaint): ComplaintProgress {
   return (
     c.progress ?? {
       reopenedAt: null,

@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowLeft, ArrowUp, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Page, PageHeader } from '@/components/layout/Page';
+import { ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { useIsTableScreen } from '@/lib/useIsDesktop';
+import { AddItem } from '../components/AddItem';
+import { CatalogTable, rowsOf, typeRowsOf, type CatalogRow } from '../components/CatalogTable';
 import {
   adminCatalog,
   backendMessage,
@@ -22,6 +25,7 @@ import {
   type CatalogItem,
   type CatalogItemBody,
   type CatalogKind,
+  type CatalogType,
 } from '../api/complaintsApi';
 
 const nextOrder = (items: CatalogItem[]) =>
@@ -111,37 +115,6 @@ function ItemRow({
   );
 }
 
-/** Campo + botão para adicionar um item. */
-function AddItem({
-  label,
-  button,
-  onAdd,
-}: {
-  label: string;
-  button: string;
-  onAdd: (name: string) => Promise<boolean>;
-}) {
-  const [name, setName] = useState('');
-  const id = useId(); // "Novo subtipo" se repete por tipo: id precisa ser único
-  return (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="space-y-1">
-        <Label htmlFor={id}>{label}</Label>
-        <Input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <Button
-        className="min-h-[44px]"
-        disabled={!name.trim()}
-        onClick={async () => {
-          if (await onAdd(name.trim())) setName('');
-        }}
-      >
-        {button}
-      </Button>
-    </div>
-  );
-}
-
 type CatalogSection = 'types' | 'locations';
 
 /** Cada parte tem endereço próprio, que é o que os subitens do menu abrem. */
@@ -151,12 +124,18 @@ const SECTIONS: { section: CatalogSection; to: string; label: string }[] = [
 ];
 
 export function ComplaintCatalogPage({ section }: { section: CatalogSection }) {
+  const desktop = useIsTableScreen();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(() => {
+    setFailed(false);
     adminCatalog()
       .then(setCatalog)
-      .catch(() => toast.error('Erro ao carregar o catálogo.'));
+      .catch(() => {
+        setFailed(true);
+        toast.error('Erro ao carregar o catálogo.');
+      });
   }, []);
 
   useEffect(load, [load]);
@@ -178,10 +157,45 @@ export function ComplaintCatalogPage({ section }: { section: CatalogSection }) {
     void run(() => moveCatalogItem(kind, id, direction));
   };
 
-  if (!catalog) return <Page variant="list">Carregando…</Page>;
+  if (!catalog)
+    return (
+      <Page variant="table">
+        {failed ? (
+          <ErrorState onRetry={load}>Não foi possível carregar o catálogo.</ErrorState>
+        ) : (
+          <ListSkeleton dense={desktop} />
+        )}
+      </Page>
+    );
+
+  const UPDATE = { types: updateType, subtypes: updateSubtype, locations: updateLocation };
+  const saveRow = (row: CatalogRow, body: CatalogItemBody) =>
+    run(() => UPDATE[row.kind](row.item.id, body));
+  const moveRow = (row: CatalogRow, direction: 'UP' | 'DOWN') =>
+    move(row.kind, row.item.id)(direction);
+  const addSubtype = (t: CatalogType, name: string) =>
+    run(() => createSubtype(t.id, { name, sortOrder: nextOrder(t.subtypes), active: true }));
+  const addType = (
+    <AddItem
+      label="Novo tipo"
+      button="Adicionar tipo"
+      onAdd={(name) =>
+        run(() => createType({ name, sortOrder: nextOrder(catalog.types), active: true }))
+      }
+    />
+  );
+  const addLocation = (
+    <AddItem
+      label="Novo local"
+      button="Adicionar local"
+      onAdd={(name) =>
+        run(() => createLocation({ name, sortOrder: nextOrder(catalog.locations), active: true }))
+      }
+    />
+  );
 
   return (
-    <Page variant="list">
+    <Page variant="table">
       <Button asChild variant="ghost" className="-ml-2 min-h-[44px] px-2">
         <Link to="/admin/reclamacoes">
           <ArrowLeft aria-hidden="true" /> Voltar
@@ -207,7 +221,34 @@ export function ComplaintCatalogPage({ section }: { section: CatalogSection }) {
         ))}
       </nav>
 
-      {section === 'types' && (
+      {desktop && section === 'types' && (
+        <>
+          {addType}
+          <CatalogTable
+            rows={typeRowsOf(catalog.types)}
+            caption="Tipos e subtipos"
+            noun={['item', 'itens']}
+            onSave={saveRow}
+            onMove={moveRow}
+            onShowOnBoard={(t, show) => void run(() => setTypeShowOnBoard(t.id, show))}
+            onAddSubtype={addSubtype}
+          />
+        </>
+      )}
+      {desktop && section === 'locations' && (
+        <>
+          {addLocation}
+          <CatalogTable
+            rows={rowsOf('locations', catalog.locations)}
+            caption="Locais"
+            noun={['local', 'locais']}
+            onSave={saveRow}
+            onMove={moveRow}
+          />
+        </>
+      )}
+
+      {!desktop && section === 'types' && (
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Tipos e subtipos</CardTitle>
@@ -254,26 +295,16 @@ export function ComplaintCatalogPage({ section }: { section: CatalogSection }) {
                 <AddItem
                   label="Novo subtipo"
                   button="Adicionar subtipo"
-                  onAdd={(name) =>
-                    run(() =>
-                      createSubtype(t.id, { name, sortOrder: nextOrder(t.subtypes), active: true })
-                    )
-                  }
+                  onAdd={(name) => addSubtype(t, name)}
                 />
               </fieldset>
             ))}
-            <AddItem
-              label="Novo tipo"
-              button="Adicionar tipo"
-              onAdd={(name) =>
-                run(() => createType({ name, sortOrder: nextOrder(catalog.types), active: true }))
-              }
-            />
+            {addType}
           </CardContent>
         </Card>
       )}
 
-      {section === 'locations' && (
+      {!desktop && section === 'locations' && (
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Locais</CardTitle>
@@ -291,15 +322,7 @@ export function ComplaintCatalogPage({ section }: { section: CatalogSection }) {
                 />
               ))}
             </ul>
-            <AddItem
-              label="Novo local"
-              button="Adicionar local"
-              onAdd={(name) =>
-                run(() =>
-                  createLocation({ name, sortOrder: nextOrder(catalog.locations), active: true })
-                )
-              }
-            />
+            {addLocation}
           </CardContent>
         </Card>
       )}

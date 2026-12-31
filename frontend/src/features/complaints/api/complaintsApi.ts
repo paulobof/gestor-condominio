@@ -231,6 +231,7 @@ export async function listBoard(params: {
   locationId?: string;
   status?: BoardStatus;
   page?: number;
+  size?: number;
 }) {
   const r = await api.get('/complaints/board', {
     params: {
@@ -238,7 +239,7 @@ export async function listBoard(params: {
       locationId: params.locationId,
       status: params.status,
       page: params.page ?? 0,
-      size: 20,
+      size: params.size ?? 20,
     },
   });
   return r.data as Page<Complaint>;
@@ -266,9 +267,9 @@ export const syndicComplaintPhotoPath = (id: string, photoId: string) =>
 
 // ---- admin ----
 
-export async function adminQueue(statuses: ComplaintStatus[], page = 0) {
+export async function adminQueue(statuses: ComplaintStatus[], page = 0, size = 20) {
   const r = await api.get('/admin/complaints', {
-    params: { status: statuses, page, size: 20 },
+    params: { status: statuses, page, size },
     // status=OPEN&status=READY (sem colchetes) — formato que o Spring entende
     paramsSerializer: { indexes: null },
   });
@@ -449,9 +450,8 @@ export function isChargeable(c: Complaint, todayIso: string): boolean {
 
 // ---- síndica no app ----
 
-export async function syndicList(page = 0) {
-  return (await api.get('/syndic/complaints', { params: { page, size: 20 } }))
-    .data as Page<Complaint>;
+export async function syndicList(page = 0, size = 20) {
+  return (await api.get('/syndic/complaints', { params: { page, size } })).data as Page<Complaint>;
 }
 
 export async function syndicDetail(id: string) {

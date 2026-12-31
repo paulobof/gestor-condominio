@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../api/complaintsApi', async (orig) => {
@@ -64,6 +65,8 @@ function renderDetail() {
 
 beforeEach(() => vi.clearAllMocks());
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('telas da síndica', () => {
   it('lista só o que veio do backend (encaminhadas), sem autor', async () => {
     vi.mocked(syndicList).mockResolvedValue({
@@ -79,6 +82,26 @@ describe('telas da síndica', () => {
     );
     expect(await screen.findByText('Manutenção › Pintura')).toBeInTheDocument();
     expect(screen.getByText('Prazo: A síndica ainda não definiu')).toBeInTheDocument();
+  });
+
+  it('no computador é tabela, sem coluna de autor nem de cobrança', async () => {
+    stubScreen(true);
+    vi.mocked(syndicList).mockResolvedValue({
+      content: [fwd],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+    });
+    render(
+      <MemoryRouter>
+        <SyndicComplaintsPage />
+      </MemoryRouter>
+    );
+    await screen.findByRole('table', { name: 'Reclamações encaminhadas à síndica' });
+    expect(syndicList).toHaveBeenCalledWith(0, 100);
+    expect(screen.getByText('Sem resposta')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Quem reclamou' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Última cobrança' })).toBeNull();
   });
 
   it('aceita com prazo e marca como resolvida', async () => {

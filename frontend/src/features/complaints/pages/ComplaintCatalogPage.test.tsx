@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../api/complaintsApi', async (orig) => {
@@ -28,6 +29,7 @@ import {
   moveCatalogItem,
   setTypeShowOnBoard,
   updateLocation,
+  updateSubtype,
 } from '../api/complaintsApi';
 import { toast } from 'sonner';
 
@@ -186,5 +188,47 @@ describe('ComplaintCatalogPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Mover Elétrica para cima' }));
     await waitFor(() => expect(moveCatalogItem).toHaveBeenCalledWith('subtypes', 's2', 'UP'));
+  });
+});
+
+describe('ComplaintCatalogPage no computador', () => {
+  beforeEach(() => stubScreen(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tipos e subtipos numa tabela só; renomear e adicionar subtipo na linha', async () => {
+    vi.mocked(updateSubtype).mockResolvedValue({} as never);
+    vi.mocked(createSubtype).mockResolvedValue({} as never);
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Tipos e subtipos' });
+    expect(within(table).getByText('Subtipo de Manutenção')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Renomear Pintura' }));
+    const field = screen.getByLabelText('Novo nome de Pintura');
+    expect(field).toHaveFocus();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Pintura externa{Enter}');
+    expect(updateSubtype).toHaveBeenCalledWith('s1', {
+      name: 'Pintura externa',
+      sortOrder: 1,
+      active: true,
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar subtipo em Manutenção' }));
+    await userEvent.type(screen.getByLabelText('Novo subtipo de Manutenção'), 'Elevador');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    expect(createSubtype).toHaveBeenCalledWith('t1', {
+      name: 'Elevador',
+      sortOrder: 2,
+      active: true,
+    });
+  });
+
+  it('locais ordenam por coluna e guardam a posição do formulário', async () => {
+    renderPage('locations');
+    await screen.findByRole('table', { name: 'Locais' });
+    await userEvent.click(screen.getByRole('button', { name: 'Nome' }));
+    const [first] = screen.getAllByRole('rowheader');
+    expect(first).toHaveTextContent('Garagem');
+    expect(screen.getByRole('button', { name: 'Mover Garagem para baixo' })).toBeDisabled();
   });
 });

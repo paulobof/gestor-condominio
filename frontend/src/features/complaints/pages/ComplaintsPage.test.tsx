@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('../api/complaintsApi', async (orig) => {
   const actual = await orig<typeof import('../api/complaintsApi')>();
@@ -66,6 +67,8 @@ function renderPage() {
     </MemoryRouter>
   );
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('ComplaintsPage', () => {
   it('mural mostra encaminhadas com prazo', async () => {
@@ -239,5 +242,28 @@ describe('ComplaintsPage', () => {
     renderPage();
     await screen.findByRole('tab', { name: 'Mural' });
     expect(screen.queryByRole('tab', { name: 'Da minha unidade' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ComplaintsPage no computador', () => {
+  beforeEach(() => stubScreen(true));
+
+  it('mural vira tabela com o mural inteiro, sem coluna de autor', async () => {
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Mural de reclamações' });
+    expect(listBoard).toHaveBeenCalledWith({ page: 0, size: 100 });
+    expect(within(table).getByRole('link', { name: /#123/ })).toHaveAttribute(
+      'href',
+      '/reclamacoes/c1'
+    );
+    expect(within(table).getByText('Pintor vem dia 30.')).toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Quem reclamou' })).toBeNull();
+  });
+
+  it('minhas reclamações: tabela com o motivo da recusa', async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole('tab', { name: 'Minhas reclamações' }));
+    const table = await screen.findByRole('table', { name: 'Minhas reclamações' });
+    expect(within(table).getByText('Motivo: Duplicado do #123')).toBeInTheDocument();
   });
 });

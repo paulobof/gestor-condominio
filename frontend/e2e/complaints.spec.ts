@@ -132,7 +132,7 @@ test.describe('Reclamações', () => {
     });
 
     await page.goto('/admin/reclamacoes/encaminhar');
-    await expect(page.getByRole('checkbox')).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: /Selecionar #123/ })).toBeChecked();
     await page.getByRole('button', { name: 'Preparar e-mail' }).click();
     await expect(page.getByLabel('Texto do e-mail')).toHaveValue(/Portão A&B/);
     // Sem número nem síndica no app: nada de WhatsApp. Sem destinatário: ensina a cadastrar.
@@ -195,7 +195,7 @@ test.describe('Reclamações', () => {
       number: 0,
     });
     await page.goto('/reclamacoes');
-    await expect(page.getByText('Prazo: 30/11/2026')).toBeVisible();
+    await expect(page.getByRole('cell', { name: '30/11/2026' })).toBeVisible();
   });
 
   test('cobra a síndica por e-mail em lote, no celular, só depois de confirmar', async ({
@@ -290,8 +290,15 @@ test.describe('Reclamações', () => {
     await page.goto('/reclamacoes?aba=minhas');
     const row = page.getByRole('table', { name: 'Minhas reclamações' }).getByRole('row').nth(1);
     await expect(row).toContainText('17/10/2026');
-    await expect(row).toContainText('Enviada para a síndica');
+    await expect(row).toContainText('20/10/2026'); // enviada à síndica, no fuso de São Paulo
     await expect(row).toContainText('10/02/2099');
+    // Com o menu lateral aberto, a tabela cabe sem rolagem horizontal.
+    const overflow = await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    // A linha inteira abre o detalhe, e "Voltar" devolve à mesma aba.
+    await row.getByText(COMPLAINT.description).click();
+    await expect(page).toHaveURL(/\/reclamacoes\/c1$/);
+    await page.getByRole('link', { name: 'Voltar' }).click();
 
     await page.setViewportSize({ width: 360, height: 780 });
     await expect(page.getByRole('table')).toHaveCount(0);

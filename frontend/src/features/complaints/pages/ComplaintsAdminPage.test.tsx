@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -9,6 +10,7 @@ vi.mock('../api/complaintsApi', async (orig) => {
   const actual = await orig<typeof import('../api/complaintsApi')>();
   return {
     ...actual,
+    adminAction: vi.fn(),
     adminQueue: vi.fn(),
     confirmChargeByEmail: vi.fn(),
     getSyndicContact: vi.fn(),
@@ -19,6 +21,7 @@ vi.mock('../api/complaintsApi', async (orig) => {
 
 import { ComplaintsAdminPage } from './ComplaintsAdminPage';
 import {
+  adminAction,
   adminQueue,
   confirmChargeByEmail,
   getSyndicContact,
@@ -61,6 +64,8 @@ beforeEach(() => {
     number: 0,
   });
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('ComplaintsAdminPage', () => {
   it('lista pendentes com autor e unidade', async () => {
@@ -199,5 +204,85 @@ describe('ComplaintsAdminPage', () => {
       await screen.findByRole('button', { name: 'Já enviei, registrar cobrança' })
     );
     expect(confirmChargeByEmail).toHaveBeenCalledWith(['c1'], 'Item #7');
+  });
+});
+
+describe('ComplaintsAdminPage no computador', () => {
+  const renderPage = (url = '/admin/reclamacoes') =>
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <ComplaintsAdminPage />
+      </MemoryRouter>
+    );
+  const pageOf = (...content: object[]) =>
+    ({ content, totalElements: content.length, totalPages: 1, number: 0 }) as never;
+
+  beforeEach(() => stubScreen(true));
+
+  it('traz a fila inteira e mostra quem reclamou em coluna própria', async () => {
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Reclamações: Pendentes' });
+    expect(adminQueue).toHaveBeenCalledWith(['OPEN', 'IN_REVIEW'], 0, 100);
+    expect(within(table).getByRole('columnheader', { name: 'Quem reclamou' })).toBeInTheDocument();
+    expect(within(table).getByText('Ana Souza')).toBeInTheDocument();
+    expect(within(table).getByText('T2-51')).toBeInTheDocument();
+  });
+
+  it('sem permissão de ver o autor (API não devolve) a coluna nem existe', async () => {
+    vi.mocked(adminQueue).mockResolvedValue(
+      pageOf({ complaint: c, authorName: null, unitCode: null })
+    );
+    renderPage();
+    await screen.findByRole('table');
+    expect(screen.queryByRole('columnheader', { name: 'Quem reclamou' })).toBeNull();
+  });
+
+  it('ação da linha avança a triagem e recarrega a fila', async () => {
+    vi.mocked(adminQueue).mockResolvedValue(
+      pageOf({ complaint: c }, { complaint: { ...c, id: 'c2', code: 8, status: 'IN_REVIEW' } })
+    );
+    vi.mocked(adminAction).mockResolvedValue({} as never);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Iniciar análise da #7' }));
+    expect(adminAction).toHaveBeenLastCalledWith('c1', 'start-review');
+    await userEvent.click(await screen.findByRole('button', { name: 'Aceitar a #8' }));
+    expect(adminAction).toHaveBeenLastCalledWith('c2', 'ready');
+    expect(adminQueue).toHaveBeenCalledTimes(3);
+  });
+
+  it('encaminhadas: cobra só as selecionadas e só dá para selecionar as cobráveis', async () => {
+    const fwd = { ...c, status: 'FORWARDED' };
+    vi.mocked(adminQueue).mockResolvedValue(
+      pageOf(
+        { complaint: fwd },
+        { complaint: { ...fwd, id: 'c2', code: 8 } },
+        { complaint: { ...fwd, id: 'c3', code: 9, syndicResponse: 'Ok', dueDate: '2999-01-01' } }
+      )
+    );
+    vi.mocked(previewChargeEmail).mockResolvedValue({ subject: 'Retorno', body: 'x' });
+    vi.mocked(getSyndicEmail).mockResolvedValue({ to: 's@example.com', cc: [] });
+    vi.mocked(getSyndicContact).mockRejectedValue(new Error('fora'));
+    renderPage('/admin/reclamacoes?aba=forwarded');
+    await screen.findByRole('table');
+    expect(screen.getByRole('button', { name: 'Cobrar síndica (2)' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Selecionar #9/ })).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Selecionar #8/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cobrar síndica (1)' }));
+    expect(previewChargeEmail).toHaveBeenLastCalledWith(['c2']);
+  });
+
+  it('encaminhadas: cobrar pela linha abre a cobrança só dela', async () => {
+    vi.mocked(adminQueue).mockResolvedValue(pageOf({ complaint: { ...c, status: 'FORWARDED' } }));
+    vi.mocked(previewChargeEmail).mockResolvedValue({ subject: 'Retorno', body: 'x' });
+    vi.mocked(getSyndicEmail).mockResolvedValue({ to: 's@example.com', cc: [] });
+    vi.mocked(getSyndicContact).mockRejectedValue(new Error('fora'));
+    renderPage('/admin/reclamacoes?aba=forwarded');
+    await userEvent.click(await screen.findByRole('button', { name: 'Cobrar a síndica pela #7' }));
+    expect(
+      await screen.findByRole('button', { name: 'Já enviei, registrar cobrança' })
+    ).toBeInTheDocument();
+    expect(previewChargeEmail).toHaveBeenCalledWith(['c1']);
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('region', { name: 'Cobrança à síndica' })).toBeNull();
   });
 });

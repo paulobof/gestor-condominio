@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Page, PageHeader } from '@/components/layout/Page';
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { TabBar, TabPanel, type TabOption } from '@/components/list/TabBar';
 import {
   BOARD_STATUSES,
@@ -17,9 +16,10 @@ import {
   type Catalog,
   type Complaint,
 } from '../api/complaintsApi';
-import { ComplaintCard } from '../components/ComplaintCard';
-import { ComplaintList } from '../components/ComplaintList';
+import { ComplaintList, type ComplaintColumn } from '../components/ComplaintList';
 import { useAuth } from '@/features/auth/useAuth';
+import { useIsTableScreen } from '@/lib/useIsDesktop';
+import { useRecords } from '@/lib/useRecords';
 
 type Tab = 'board' | 'mine' | 'unit';
 /** Aba no endereço (`?aba=minhas`): sobrevive ao voltar do detalhe. */
@@ -29,11 +29,43 @@ const EMPTY_TEXT: Record<Tab, string> = {
   mine: 'Você ainda não registrou reclamações.',
   unit: 'Nenhuma reclamação registrada pela sua unidade.',
 };
+const CAPTION: Record<Tab, string> = {
+  board: 'Mural de reclamações',
+  mine: 'Minhas reclamações',
+  unit: 'Reclamações da minha unidade',
+};
+const BOARD_COLUMNS: ComplaintColumn[] = [
+  'status',
+  'type',
+  'location',
+  'summary',
+  ['sent', 'full'],
+  'forwarded',
+  'due',
+  ['response', 'wide'],
+  'photo',
+];
+const OWN_COLUMNS: ComplaintColumn[] = [
+  'status',
+  'type',
+  'location',
+  'summary',
+  'sent',
+  ['received', 'full'],
+  ['accepted', 'wide'],
+  'forwarded',
+  'due',
+  ['closed', 'full'],
+  ['photo', 'wide'],
+];
+/** Listas que a API devolve inteiras, sem paginação. */
+const asPage = (content: Complaint[]) => ({ content, number: 0, totalPages: 1 });
 const SELECT =
   'flex h-11 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 export function ComplaintsPage() {
   const { user } = useAuth();
+  const desktop = useIsTableScreen();
   // Só quem tem unidade registra reclamação (o backend recusa os demais com 403).
   const canCreate = !!user?.unitId;
   const [params, setParams] = useSearchParams();
@@ -53,14 +85,23 @@ export function ComplaintsPage() {
   const [typeId, setTypeId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [status, setStatus] = useState<'' | BoardStatus>('');
-  const [board, setBoard] = useState<Complaint[]>([]);
-  const [mine, setMine] = useState<Complaint[]>([]);
-  const [unit, setUnit] = useState<Complaint[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [reload, setReload] = useState(0);
-  const [boardPage, setBoardPage] = useState({ number: 0, totalPages: 1 });
-  const [loadingMore, setLoadingMore] = useState(false);
+
+  // No computador vem o mural inteiro e a barra da tabela filtra; no celular, o servidor filtra.
+  const fetchPage = useCallback(
+    (page: number, size?: number) => {
+      if (tab === 'mine') return listMine().then(asPage);
+      if (tab === 'unit') return listUnit().then(asPage);
+      if (size) return listBoard({ page, size });
+      return listBoard({
+        typeId: typeId || undefined,
+        locationId: locationId || undefined,
+        status: status || undefined,
+        page,
+      });
+    },
+    [tab, typeId, locationId, status]
+  );
+  const list = useRecords<Complaint>(fetchPage, desktop);
 
   useEffect(() => {
     getCatalog()
@@ -68,63 +109,8 @@ export function ComplaintsPage() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (tab !== 'board') return;
-    let active = true;
-    setLoading(true);
-    setError(false);
-    listBoard({
-      typeId: typeId || undefined,
-      locationId: locationId || undefined,
-      status: status || undefined,
-      page: 0,
-    })
-      .then((p) => {
-        if (!active) return;
-        setBoard(p.content);
-        setBoardPage({ number: p.number, totalPages: p.totalPages });
-      })
-      .catch(() => active && setError(true))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [tab, typeId, locationId, status, reload]);
-
-  useEffect(() => {
-    if (tab === 'board') return;
-    let active = true;
-    setLoading(true);
-    setError(false);
-    (tab === 'mine' ? listMine() : listUnit())
-      .then((l) => active && (tab === 'mine' ? setMine(l) : setUnit(l)))
-      .catch(() => active && setError(true))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
-  }, [tab, reload]);
-
-  const list = tab === 'board' ? board : tab === 'mine' ? mine : unit;
-
-  const loadMore = () => {
-    setLoadingMore(true);
-    listBoard({
-      typeId: typeId || undefined,
-      locationId: locationId || undefined,
-      status: status || undefined,
-      page: boardPage.number + 1,
-    })
-      .then((p) => {
-        setBoard((prev) => [...prev, ...p.content]);
-        setBoardPage({ number: p.number, totalPages: p.totalPages });
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoadingMore(false));
-  };
-
   return (
-    <Page variant="list">
+    <Page variant="table">
       <PageHeader
         title="Reclamações"
         accent="orange"
@@ -142,7 +128,7 @@ export function ComplaintsPage() {
       <TabBar id="reclamacoes" label="Visualização" tabs={tabs} value={tab} onChange={setTab} />
 
       <TabPanel id="reclamacoes" value={tab}>
-        {tab === 'board' && (
+        {tab === 'board' && !desktop && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="space-y-1">
               <Label htmlFor="f-type">Tipo</Label>
@@ -204,48 +190,33 @@ export function ComplaintsPage() {
           </p>
         )}
 
-        {loading && <ListSkeleton />}
-        {!loading && error && (
-          <ErrorState onRetry={() => setReload((n) => n + 1)}>
-            Não foi possível carregar as reclamações.
-          </ErrorState>
-        )}
-        {!loading && !error && list.length === 0 && (
-          <EmptyState
-            action={
-              tab === 'mine' && canCreate ? (
-                <Button asChild variant="outline">
-                  <Link to="/reclamacoes/nova">Registrar a primeira</Link>
-                </Button>
-              ) : undefined
-            }
-          >
-            {EMPTY_TEXT[tab]}
-          </EmptyState>
-        )}
-        {/* Mural é para folhear e reconhecer o problema (foto e descrição): cards também no
-          computador. As listas de acompanhamento viram tabela. */}
-        {!loading && !error && tab === 'board' && (
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-            {board.map((c) => (
-              <ComplaintCard key={c.id} c={c} to={`/reclamacoes/${c.id}`} />
-            ))}
-          </ul>
-        )}
-        {!loading && !error && tab !== 'board' && (
-          <ComplaintList
-            rows={list}
-            caption={tab === 'mine' ? 'Minhas reclamações' : 'Reclamações da minha unidade'}
-            complaintOf={(c) => c}
-            basePath="/reclamacoes"
-          />
-        )}
-        {tab === 'board' && !loading && boardPage.number + 1 < boardPage.totalPages && (
+        <ComplaintList
+          // Busca, filtro e ordem são de cada aba.
+          key={tab}
+          rows={list.rows}
+          total={list.total}
+          loading={list.loading}
+          error={list.error && 'Não foi possível carregar as reclamações.'}
+          onRetry={list.refresh}
+          empty={EMPTY_TEXT[tab]}
+          emptyAction={
+            tab === 'mine' && canCreate ? (
+              <Button asChild variant="outline">
+                <Link to="/reclamacoes/nova">Registrar a primeira</Link>
+              </Button>
+            ) : undefined
+          }
+          caption={CAPTION[tab]}
+          complaintOf={(c) => c}
+          basePath="/reclamacoes"
+          show={tab === 'board' ? BOARD_COLUMNS : OWN_COLUMNS}
+        />
+        {!list.loading && list.hasMore && (
           <Button
             variant="outline"
             className="min-h-[44px]"
-            disabled={loadingMore}
-            onClick={loadMore}
+            disabled={list.loadingMore}
+            onClick={list.loadMore}
           >
             Carregar mais
           </Button>

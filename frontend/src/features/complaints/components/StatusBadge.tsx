@@ -10,12 +10,13 @@ const TONE: Record<ComplaintStatus, string> = {
   DISAPPROVED: 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200',
 };
 
-export function StatusBadge({ status }: { status: ComplaintStatus }) {
+/** `short`: rótulo de coluna estreita; por extenso fica no detalhe e no card. */
+export function StatusBadge({ status, short }: { status: ComplaintStatus; short?: boolean }) {
   return (
     <span
       className={`inline-flex w-fit rounded-xl px-2 py-0.5 text-xs font-medium ${TONE[status]}`}
     >
-      {STATUS_LABEL[status]}
+      {short && status === 'READY' ? 'Aceita' : STATUS_LABEL[status]}
     </span>
   );
 }

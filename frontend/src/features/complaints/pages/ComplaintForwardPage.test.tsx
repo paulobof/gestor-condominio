@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubScreen } from '@/test-screen';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('../api/complaintsApi', async (orig) => {
@@ -362,5 +363,47 @@ describe('ComplaintForwardPage', () => {
     renderPage();
     expect(await screen.findByText(/Nenhuma reclamação aceita aguardando envio/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Preparar e-mail' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ComplaintForwardPage no computador', () => {
+  beforeEach(() => stubScreen(true));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('tabela com seleção: tira uma e prepara só as outras', async () => {
+    renderPage();
+    const table = await screen.findByRole('table', { name: /aceitas, aguardando envio/i });
+    await userEvent.click(within(table).getByRole('checkbox', { name: /Selecionar #1/ }));
+    expect(screen.getByText('1 de 2 selecionada(s)')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Preparar e-mail' }));
+    expect(previewBatch).toHaveBeenCalledWith(['b']);
+  });
+
+  it('vindo da linha de uma reclamação, só ela começa marcada', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/reclamacoes/encaminhar?id=b']}>
+        <ComplaintForwardPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('checkbox', { name: /Selecionar #2/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Selecionar #1/ })).not.toBeChecked();
+  });
+
+  it('lotes enviados em tabela, com o texto sob demanda', async () => {
+    vi.mocked(listBatches).mockResolvedValue([
+      {
+        id: 'b1',
+        sentAt: '2026-10-17T12:00:00Z',
+        sentByName: 'Admin',
+        complaintCount: 3,
+        renderedText: 'Texto do lote',
+        channel: 'EMAIL',
+      },
+    ]);
+    renderPage();
+    await screen.findByRole('table', { name: 'Lotes enviados à síndica' });
+    expect(screen.queryByText('Texto do lote')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver texto' }));
+    expect(screen.getByText('Texto do lote')).toBeInTheDocument();
   });
 });

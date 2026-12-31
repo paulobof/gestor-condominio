@@ -11,7 +11,7 @@ export function ComplaintThumbnail({
   c: Complaint;
   /** A síndica tem endpoint próprio. */
   photoPath?: (complaintId: string, photoId: string) => string;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'md';
 }) {
   const first = [...c.photos].sort((a, b) => a.ordering - b.ordering)[0];
   if (!first) return null;
@@ -19,7 +19,7 @@ export function ComplaintThumbnail({
     <div
       className={cn(
         'shrink-0 self-start overflow-hidden rounded-md border bg-muted',
-        size === 'sm' ? 'h-12 w-12' : 'h-16 w-16'
+        size === 'xs' ? 'h-9 w-9' : 'h-16 w-16'
       )}
     >
       <RemotePhoto

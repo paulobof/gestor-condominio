@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -29,10 +29,13 @@ export function SyndicCharge({
   ids,
   label,
   onCharged,
+  onClose,
 }: {
   ids: string[];
   label: string;
   onCharged: () => void;
+  /** Quem abriu foi outro botão (ação da linha): já começa preparando e avisa ao fechar. */
+  onClose?: () => void;
 }) {
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +58,13 @@ export function SyndicCharge({
     }
   };
 
+  const openedOutside = !!onClose;
+  useEffect(() => {
+    if (openedOutside) void prepare(ids);
+    // Só ao abrir: o texto é das reclamações daquele momento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const finish = async (p: Prepared, action: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     try {
@@ -69,6 +79,7 @@ export function SyndicCharge({
     }
   };
 
+  if (!prepared && openedOutside && busy) return <p role="status">Preparando a cobrança…</p>;
   if (!prepared)
     return (
       <Button variant="outline" disabled={busy} onClick={() => prepare(ids)}>
@@ -125,7 +136,14 @@ export function SyndicCharge({
             Cobrar por WhatsApp ({p.contact.maskedPhone})
           </Button>
         )}
-        <Button variant="ghost" disabled={busy} onClick={() => setPrepared(null)}>
+        <Button
+          variant="ghost"
+          disabled={busy}
+          onClick={() => {
+            setPrepared(null);
+            onClose?.();
+          }}
+        >
           Fechar
         </Button>
       </div>

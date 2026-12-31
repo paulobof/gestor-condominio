@@ -60,7 +60,13 @@ export async function getNpsComments(): Promise<NpsComment[]> {
   return (await api.get<NpsComment[]>('/nps/comments')).data;
 }
 
-export async function rateArea(area: NpsArea, score: number, comment: string): Promise<AreaStatus> {
-  return (await api.post<AreaStatus>('/nps/ratings', { area, score, comment: comment || null }))
-    .data;
+export interface NewRating {
+  area: NpsArea;
+  score: number;
+  comment: string | null;
+}
+
+/** Todas as áreas num envio só: o servidor grava todas ou nenhuma. */
+export async function rateAreas(ratings: NewRating[]): Promise<MyNps> {
+  return (await api.put<MyNps>('/nps/ratings', { ratings })).data;
 }

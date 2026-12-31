@@ -10,7 +10,7 @@ vi.mock('../api/npsApi', async (original) => ({
   getMyNps: vi.fn(),
   getNpsResults: vi.fn(),
   getNpsComments: vi.fn(),
-  rateArea: vi.fn(),
+  rateAreas: vi.fn(),
 }));
 
 import { toast } from 'sonner';
@@ -20,7 +20,8 @@ import {
   getMyNps,
   getNpsComments,
   getNpsResults,
-  rateArea,
+  rateAreas,
+  type MyNps,
   type AreaResult,
   type AreaStatus,
   type NpsArea,
@@ -56,7 +57,13 @@ function open({
   );
 }
 
-const area = async (name: string) => within(await screen.findByRole('region', { name }));
+/** A área no celular (card) ou no computador (linha da tabela). */
+const area = async (name: string, desktop = false) =>
+  within(
+    desktop
+      ? await screen.findByRole('row', { name: new RegExp(`^${name}`) })
+      : await screen.findByRole('region', { name })
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -66,60 +73,106 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('NpsPage — avaliar', () => {
-  it('avisa da trava de 3 meses e do sigilo antes de qualquer envio', async () => {
+describe.each([false, true])('NpsPage — avaliar (computador: %s)', (desktop) => {
+  beforeEach(() => stubScreen(desktop));
+
+  it('avisa da trava de 3 meses e do sigilo, e mostra as seis áreas', async () => {
     open();
     expect(await screen.findByText(/depois de 3 meses/)).toBeInTheDocument();
     expect(screen.getByText(/A gestão lê os comentários sem saber quem escreveu/)).toBeVisible();
-    expect(screen.getAllByRole('region')).toHaveLength(6);
+    if (desktop) {
+      const table = screen.getByRole('table', { name: 'Avaliação das áreas' });
+      expect(within(table).getAllByRole('row')).toHaveLength(7);
+      for (const header of ['Área', 'Nota', 'Comentário', 'Situação'])
+        expect(within(table).getByRole('columnheader', { name: header })).toBeInTheDocument();
+    } else {
+      expect(screen.getAllByRole('region')).toHaveLength(6);
+    }
   });
 
-  it('só envia depois de confirmar, e então mostra a data em que pode alterar', async () => {
-    vi.mocked(rateArea).mockResolvedValue({
-      area: 'CONCIERGE',
-      canRate: false,
-      availableFrom: '2027-03-31',
-      mine: { score: 9, comment: 'Atenciosos' },
-    });
+  it('avalia várias áreas e envia tudo num envio só, depois de confirmar', async () => {
+    const sent: MyNps = {
+      hasUnit: true,
+      areas: AREAS.map((a) =>
+        a === 'CONCIERGE'
+          ? {
+              area: a,
+              canRate: false,
+              availableFrom: '2027-03-31',
+              mine: { score: 9, comment: 'Atenciosos' },
+            }
+          : a === 'CLEANING'
+            ? {
+                area: a,
+                canRate: false,
+                availableFrom: '2027-03-31',
+                mine: { score: 3, comment: null },
+              }
+            : free(a)
+      ),
+    };
+    vi.mocked(rateAreas).mockResolvedValue(sent);
     open();
-    const card = await area('Portaria');
-    expect(card.getAllByRole('radio')).toHaveLength(11);
-    const submit = card.getByRole('button', { name: 'Enviar avaliação de Portaria' });
+    const submit = await screen.findByRole('button', { name: 'Enviar avaliação' });
     expect(submit).toBeDisabled();
+    expect(screen.getByText('0 de 6 áreas preenchidas')).toBeInTheDocument();
 
-    await userEvent.click(card.getByRole('radio', { name: '9' }));
-    await userEvent.type(card.getByLabelText('Comentário (opcional)'), ' Atenciosos ');
+    const portaria = await area('Portaria', desktop);
+    expect(portaria.getAllByRole('radio')).toHaveLength(11);
+    await userEvent.click(portaria.getByRole('radio', { name: '9' }));
+    await userEvent.type(portaria.getByLabelText(/Comentário/), ' Atenciosos ');
+    await userEvent.click((await area('Limpeza', desktop)).getByRole('radio', { name: '3' }));
+    expect(screen.getByText('2 de 6 áreas preenchidas')).toBeInTheDocument();
+
     await userEvent.click(submit);
-    expect(rateArea).not.toHaveBeenCalled();
-    expect(card.getByText(/só poderá mudar a nota e o comentário daqui a 3 meses/)).toBeVisible();
-    expect(card.getByRole('button', { name: 'Confirmar envio' })).toHaveFocus();
-
-    await userEvent.click(card.getByRole('button', { name: 'Confirmar envio' }));
-    expect(rateArea).toHaveBeenCalledWith('CONCIERGE', 9, 'Atenciosos');
+    expect(rateAreas).not.toHaveBeenCalled();
+    expect(screen.getByText('Enviar a avaliação de 2 áreas?')).toBeVisible();
     expect(
-      await card.findByText('Você poderá alterar a partir de 31/03/2027.')
+      screen.getByText(/só poderá mudar essas notas e comentários daqui a 3 meses/)
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Confirmar envio' })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }));
+    expect(rateAreas).toHaveBeenCalledOnce();
+    expect(rateAreas).toHaveBeenCalledWith([
+      { area: 'CONCIERGE', score: 9, comment: 'Atenciosos' },
+      { area: 'CLEANING', score: 3, comment: null },
+    ]);
+    expect(toast.success).toHaveBeenCalledWith('Avaliação enviada. Obrigado!');
+    const after = await area('Portaria', desktop);
+    expect(
+      await after.findByText('Você poderá alterar a partir de 31/03/2027.')
     ).toBeInTheDocument();
-    expect(card.getByText('Sua nota: 9')).toBeInTheDocument();
-    expect(card.queryByRole('radio')).not.toBeInTheDocument();
+    expect(after.getByText('Sua nota: 9')).toBeInTheDocument();
+    expect(after.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByText('0 de 4 áreas preenchidas')).toBeInTheDocument();
   });
 
-  it('"Voltar" desiste do envio e mantém o que foi preenchido', async () => {
+  it('"Limpar" tira a nota de uma área e "Voltar" desiste mantendo o preenchido', async () => {
     open();
-    const card = await area('Limpeza');
-    await userEvent.click(card.getByRole('radio', { name: '0' }));
-    await userEvent.click(card.getByRole('button', { name: /Enviar avaliação/ }));
-    await userEvent.click(card.getByRole('button', { name: 'Voltar' }));
-    expect(rateArea).not.toHaveBeenCalled();
-    expect(card.getByRole('radio', { name: '0' })).toBeChecked();
+    const limpeza = await area('Limpeza', desktop);
+    await userEvent.click(limpeza.getByRole('radio', { name: '0' }));
+    await userEvent.click(limpeza.getByRole('button', { name: 'Limpar nota de Limpeza' }));
+    expect(limpeza.getByRole('radio', { name: '0' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: 'Enviar avaliação' })).toBeDisabled();
+
+    await userEvent.click(limpeza.getByRole('radio', { name: '7' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar avaliação' }));
+    expect(screen.getByText('Enviar a avaliação de 1 área?')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(rateAreas).not.toHaveBeenCalled();
+    expect(limpeza.getByRole('radio', { name: '7' })).toBeChecked();
   });
 
-  it('outro morador da unidade vê só que já avaliaram e a data liberada', async () => {
+  it('área travada fica só para leitura e fora do envio', async () => {
     mine({ area: 'SYNDIC', canRate: false, availableFrom: '2027-02-10', mine: null });
     open();
-    const card = await area('Síndica');
-    expect(card.getByText('Sua unidade já avaliou esta área.')).toBeInTheDocument();
-    expect(card.getByText('Você poderá alterar a partir de 10/02/2027.')).toBeInTheDocument();
-    expect(card.queryByText(/nota/i)).not.toBeInTheDocument();
+    const sindica = await area('Síndica', desktop);
+    expect(sindica.getByText('Sua unidade já avaliou esta área.')).toBeInTheDocument();
+    expect(sindica.getByText('Você poderá alterar a partir de 10/02/2027.')).toBeInTheDocument();
+    expect(sindica.queryByRole('radio')).not.toBeInTheDocument();
+    expect(sindica.queryByText(/nota/i)).not.toBeInTheDocument();
+    expect(screen.getByText('0 de 5 áreas preenchidas')).toBeInTheDocument();
   });
 
   it('passados 3 meses, mostra a anterior e deixa avaliar de novo', async () => {
@@ -130,22 +183,42 @@ describe('NpsPage — avaliar', () => {
       mine: { score: 4, comment: null },
     });
     open();
-    const card = await area('Conselho');
-    expect(card.getByText('Sua avaliação anterior: nota 4')).toBeInTheDocument();
-    expect(card.getAllByRole('radio')).toHaveLength(11);
+    const conselho = await area('Conselho', desktop);
+    expect(conselho.getByText('Sua avaliação anterior: nota 4')).toBeInTheDocument();
+    expect(conselho.getAllByRole('radio')).toHaveLength(11);
   });
 
-  it('se outro morador avaliou primeiro, explica e atualiza a tela', async () => {
-    vi.mocked(rateArea).mockRejectedValue({
-      response: { data: { code: 'LOCKED', message: 'Sua unidade já avaliou esta área.' } },
+  it('se alguma área já foi avaliada por outro morador, nada é enviado e a tela é atualizada', async () => {
+    vi.mocked(rateAreas).mockRejectedValue({
+      response: {
+        data: { code: 'LOCKED', message: 'Nada foi enviado: sua unidade já avaliou Portaria.' },
+      },
     });
     open();
-    const card = await area('Portaria');
-    await userEvent.click(card.getByRole('radio', { name: '5' }));
-    await userEvent.click(card.getByRole('button', { name: /Enviar avaliação/ }));
-    await userEvent.click(card.getByRole('button', { name: 'Confirmar envio' }));
+    await userEvent.click((await area('Portaria', desktop)).getByRole('radio', { name: '5' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar avaliação' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar envio' }));
     await waitFor(() => expect(getMyNps).toHaveBeenCalledTimes(2));
-    expect(toast.error).toHaveBeenCalledWith('Sua unidade já avaliou esta área.');
+    expect(toast.error).toHaveBeenCalledWith('Nada foi enviado: sua unidade já avaliou Portaria.');
+  });
+
+  it('com todas as áreas travadas não há o que enviar', async () => {
+    vi.mocked(getMyNps).mockResolvedValue({
+      hasUnit: true,
+      areas: AREAS.map((a) => ({
+        area: a,
+        canRate: false,
+        availableFrom: '2027-02-10',
+        mine: null,
+      })),
+    });
+    open();
+    expect(
+      await screen.findByText(
+        'Sua unidade já avaliou todas as áreas. Volte quando elas forem liberadas.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar avaliação' })).not.toBeInTheDocument();
   });
 });
 
@@ -193,7 +266,7 @@ describe('NpsPage — resultados', () => {
 describe('NpsPage — comentários', () => {
   it('sem permission (inclusive Síndico) não há aba nem consulta, mesmo pelo endereço', async () => {
     open({ path: '/avaliacao?aba=comentarios', authorities: ['COMPLAINT_RESPOND', 'USER_VIEW'] });
-    await area('Portaria');
+    await screen.findByRole('region', { name: 'Portaria' });
     expect(screen.queryByRole('tab', { name: 'Comentários' })).not.toBeInTheDocument();
     expect(getNpsComments).not.toHaveBeenCalled();
   });

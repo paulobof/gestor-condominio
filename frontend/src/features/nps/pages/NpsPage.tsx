@@ -5,16 +5,10 @@ import { Page, PageHeader } from '@/components/layout/Page';
 import { ErrorState, ListSkeleton } from '@/components/list/ListStates';
 import { TabBar, TabPanel, type TabOption } from '@/components/list/TabBar';
 import { useAuth } from '@/features/auth/useAuth';
-import {
-  getMyNps,
-  getNpsResults,
-  type AreaResult,
-  type AreaStatus,
-  type MyNps,
-} from '../api/npsApi';
-import { AreaRatingCard } from '../components/AreaRatingCard';
+import { getMyNps, getNpsResults, type AreaResult, type MyNps } from '../api/npsApi';
 import { NpsComments } from '../components/NpsComments';
 import { NpsResults } from '../components/NpsResults';
+import { RatingForm } from '../components/RatingForm';
 
 type Tab = 'avaliar' | 'resultados' | 'comentarios';
 
@@ -75,15 +69,14 @@ function RatingTab() {
   if (!mine) return <ListSkeleton />;
   if (!mine.hasUnit) return <p>Só quem mora em uma unidade aprovada pode avaliar.</p>;
 
-  const replace = (saved: AreaStatus) =>
-    setMine({ ...mine, areas: mine.areas.map((a) => (a.area === saved.area ? saved : a)) });
-
   return (
     <>
       <div className="flex max-w-4xl items-start gap-3 rounded-lg border bg-card p-4 text-sm">
         <ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
         <div className="space-y-1.5">
-          <p className="font-medium">Avalie as áreas que quiser. Antes, saiba que:</p>
+          <p className="font-medium">
+            Avalie as áreas que quiser e envie tudo de uma vez. Antes, saiba que:
+          </p>
           <ul className="list-disc space-y-1 pl-4">
             <li>
               Vale uma avaliação por unidade em cada área, e{' '}
@@ -100,11 +93,7 @@ function RatingTab() {
           </ul>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 min-[1400px]:grid-cols-3">
-        {mine.areas.map((s) => (
-          <AreaRatingCard key={s.area} status={s} onSaved={replace} onLocked={load} />
-        ))}
-      </div>
+      <RatingForm mine={mine} onSent={setMine} onStale={load} />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
 const config: Config = {
   darkMode: ['class'],
@@ -12,7 +13,7 @@ const config: Config = {
     extend: {
       colors: {
         border: 'hsl(var(--border))',
-        input: 'hsl(var(--border))',
+        input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
@@ -51,7 +52,10 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Tela de toque (dedo, não mouse): controles compactos crescem para 44px só onde precisam.
+    plugin(({ addVariant }) => addVariant('pointer-coarse', '@media (pointer: coarse)')),
+  ],
 };
 
 export default config;

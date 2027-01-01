@@ -138,7 +138,7 @@ export function CatalogTable({
           <span className="w-6 tabular-nums text-muted-foreground">{r.position}</span>
           <Button
             variant="ghost"
-            className="h-8 w-8 p-0"
+            className="h-11 w-11 p-0"
             aria-label={`Mover ${r.item.name} para cima`}
             disabled={r.position === 1}
             onClick={() => onMove(r, 'UP')}
@@ -147,7 +147,7 @@ export function CatalogTable({
           </Button>
           <Button
             variant="ghost"
-            className="h-8 w-8 p-0"
+            className="h-11 w-11 p-0"
             aria-label={`Mover ${r.item.name} para baixo`}
             disabled={r.last}
             onClick={() => onMove(r, 'DOWN')}

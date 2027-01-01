@@ -265,7 +265,7 @@ export function ComplaintList<T>({
             <Link
               to={to(row)}
               state={{ from }}
-              className="inline-flex min-h-7 items-center rounded font-medium tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-7 items-center pointer-coarse:min-h-11 rounded font-medium tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {c.code != null ? `#${c.code}` : 'Abrir'}
               <span className="sr-only"> {typeOf(c)}</span>

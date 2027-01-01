@@ -12,7 +12,7 @@ export function PasswordChecklist({ value }: { value: string }) {
             data-met={met}
             className={
               met
-                ? 'flex items-center gap-1.5 text-green-600 dark:text-green-500'
+                ? 'flex items-center gap-1.5 text-green-700 dark:text-green-500'
                 : 'flex items-center gap-1.5 text-muted-foreground'
             }
           >

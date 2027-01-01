@@ -198,7 +198,7 @@ export function AccessManagementPage() {
         canManage ? (
           <Link
             to={editTo(u.id)}
-            className="inline-flex min-h-7 items-center rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-7 items-center pointer-coarse:min-h-11 rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {u.displayName}
           </Link>
@@ -748,7 +748,7 @@ function EditUserForm({
                 id="eu-gender"
                 value={gender}
                 onChange={(e) => setGender(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
               >
                 {genderOptions.map((g) => (
                   <option key={g.value} value={g.value}>
@@ -766,7 +766,7 @@ function EditUserForm({
                 type="date"
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
               />
             </div>
             <div className="flex gap-2">
@@ -813,7 +813,7 @@ function Field({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+        className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
       />
     </div>
   );

@@ -102,7 +102,7 @@ export function RatingForm({
             type="button"
             variant="ghost"
             size={compact ? 'icon' : 'sm'}
-            className={compact ? 'h-11 w-8 shrink-0' : 'min-h-[44px]'}
+            className={compact ? 'h-11 w-8 shrink-0 pointer-coarse:w-11' : 'min-h-[44px]'}
             aria-label={`Limpar nota de ${label}`}
             disabled={asking || busy}
             onClick={() => edit(s.area, { score: null, comment: '' })}

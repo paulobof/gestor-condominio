@@ -12,7 +12,7 @@ interface Sort {
 }
 
 const FIELD =
-  'h-9 rounded-md border border-input bg-background text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'h-9 pointer-coarse:h-11 rounded-md border border-input bg-background text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 const count = (n: number) => n.toLocaleString('pt-BR');
 const valuesOf = <T,>(f: ListFilter<T>, row: T): string[] => [f.value(row) ?? []].flat();
@@ -106,7 +106,7 @@ export function DataTable<T>({
             />
           ))}
           {filtering && (
-            <Button type="button" variant="ghost" size="sm" onClick={clear}>
+            <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={clear}>
               <X aria-hidden="true" /> Limpar
             </Button>
           )}
@@ -194,7 +194,7 @@ export function DataTable<T>({
                       {selection && (
                         <td className="p-0 align-middle">
                           {(selection.canSelect?.(r) ?? true) && (
-                            <label className="flex h-10 cursor-pointer items-center justify-center">
+                            <label className="flex h-10 cursor-pointer items-center justify-center pointer-coarse:h-11">
                               <input
                                 type="checkbox"
                                 className="h-4 w-4 accent-primary"
@@ -284,7 +284,7 @@ function SortButton({
     <button
       type="button"
       onClick={() => onClick(header)}
-      className="-mx-1 inline-flex min-h-6 items-end gap-0.5 rounded px-1 text-left font-semibold hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="-mx-1 inline-flex min-h-6 items-end pointer-coarse:min-h-11 pointer-coarse:items-center gap-0.5 rounded px-1 text-left font-semibold hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {header}
       <Icon
@@ -295,10 +295,13 @@ function SortButton({
   );
 }
 
-/** Botões da linha mais baixos que os da página, para não ditarem a altura da linha. */
+/**
+ * Botões da linha mais baixos que os da página, para não ditarem a altura da linha — com mouse. Em
+ * tela de toque voltam aos 44px.
+ */
 function RowActions({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap justify-end gap-1 [&_a]:h-8 [&_a]:min-w-8 [&_a]:px-2.5 [&_a]:text-xs [&_button]:h-8 [&_button]:min-w-8 [&_button]:px-2.5 [&_button]:text-xs">
+    <div className="flex flex-wrap justify-end gap-1 [&_a]:h-8 [&_a]:min-w-8 [&_a]:px-2.5 [&_a]:text-xs [&_button]:h-8 [&_button]:min-w-8 [&_button]:px-2.5 [&_button]:text-xs pointer-coarse:[&_a]:h-11 pointer-coarse:[&_a]:min-w-11 pointer-coarse:[&_button]:h-11 pointer-coarse:[&_button]:min-w-11">
       {children}
     </div>
   );
@@ -315,7 +318,7 @@ function SelectAll<T>({
   const chosen = keys.filter((k) => selection.selected.has(k)).length;
   const all = keys.length > 0 && chosen === keys.length;
   return (
-    <label className="-m-2 flex h-8 cursor-pointer items-center justify-center">
+    <label className="-m-2 flex h-8 cursor-pointer items-center justify-center pointer-coarse:h-11">
       <input
         type="checkbox"
         className="h-4 w-4 accent-primary"

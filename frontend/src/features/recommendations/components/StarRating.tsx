@@ -27,7 +27,9 @@ export function StarRating({ value, onChange, disabled = false }: StarRatingProp
             disabled={disabled}
             onClick={() => onChange(n)}
             className={`flex h-11 w-11 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-              selected ? 'text-amber-500' : 'text-muted-foreground hover:text-amber-400'
+              selected
+                ? 'text-amber-600 dark:text-amber-500'
+                : 'text-muted-foreground hover:text-amber-600 dark:hover:text-amber-400'
             }`}
           >
             <Star

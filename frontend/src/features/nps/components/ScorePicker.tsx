@@ -26,7 +26,7 @@ export function ScorePicker({
       <legend className={compact ? 'sr-only' : 'text-sm'}>{legend}</legend>
       <div className={compact ? 'flex gap-1' : 'grid grid-cols-6 gap-1.5'}>
         {SCORES.map((n) => (
-          <label key={n} className={cn('relative', compact && 'w-8 shrink-0')}>
+          <label key={n} className={cn('relative', compact && 'w-8 shrink-0 pointer-coarse:w-11')}>
             <input
               type="radio"
               name={name}
@@ -42,7 +42,7 @@ export function ScorePicker({
                 'peer-hover:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background',
                 value === n
                   ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-muted-foreground/50 bg-background'
+                  : 'border-input bg-background'
               )}
             >
               {n}

@@ -5,8 +5,8 @@ import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 /**
  * Espera da aprovação. Quem aprova é o responsável pela unidade (avisado pelo WhatsApp quando tem
- * telefone cadastrado); a administração também pode aprovar. O app não avisa o morador quando a
- * aprovação sai — por isso a orientação de tentar entrar.
+ * telefone cadastrado); a administração também pode aprovar. Quando o cadastro é aprovado ou
+ * recusado, o morador recebe um aviso pelo WhatsApp no telefone que informou.
  */
 export function PendingApprovalPage() {
   useDocumentTitle('Cadastro recebido');
@@ -27,8 +27,8 @@ export function PendingApprovalPage() {
             WhatsApp e aprova pelo aplicativo. A administração do condomínio também pode aprovar.
           </p>
           <p className="text-sm text-muted-foreground">
-            Não enviamos aviso quando a aprovação sai: tente entrar com seu e-mail e senha de vez em
-            quando. Se estiver demorando, fale diretamente com o responsável pela unidade ou com a
+            Assim que o cadastro for aprovado ou recusado, você recebe um aviso no telefone que
+            informou. Se estiver demorando, fale diretamente com o responsável pela unidade ou com a
             administração do condomínio.
           </p>
           <Link

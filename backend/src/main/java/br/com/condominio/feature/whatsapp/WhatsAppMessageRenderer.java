@@ -149,6 +149,21 @@ public class WhatsAppMessageRenderer {
               + "Estas reclamações estão com o prazo vencido e ainda não foram resolvidas:\n\n"
               + req(d, "items", template)
               + syndicTail(d, true);
+      case REGISTRATION_APPROVED ->
+          greeting(d)
+              + " 🎉\n\n"
+              + "Seu cadastro no "
+              + CONDO
+              + " foi aprovado. Você já pode entrar no app:\n"
+              + req(d, "link", template);
+      case REGISTRATION_REJECTED ->
+          greeting(d)
+              + "\n\n"
+              + "Seu cadastro no "
+              + CONDO
+              + " não foi aprovado."
+              + optional(d, "reason", "\n\nMotivo: ")
+              + "\n\nSe você acha que houve um engano, procure a administração do condomínio.";
     };
   }
 

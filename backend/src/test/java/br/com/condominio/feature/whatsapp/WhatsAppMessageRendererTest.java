@@ -257,4 +257,44 @@ class WhatsAppMessageRendererTest {
                 Map.of("text", "LOTE", "link", "https://x")))
         .isEqualTo("LOTE\n\nResponda pelo app: https://x");
   }
+
+  @Test
+  void registrationApproved_comLinkDoApp() {
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.REGISTRATION_APPROVED,
+                Map.of("greetingName", "Maria", "link", "https://app")))
+        .isEqualTo(
+            "Olá, Maria! 🎉\n\nSeu cadastro no HELBOR TRILOGY HOME foi aprovado. Você já pode"
+                + " entrar no app:\nhttps://app");
+  }
+
+  @Test
+  void registrationApproved_semLinkFalha() {
+    assertThatThrownBy(
+            () ->
+                renderer.render(
+                    WhatsAppTemplate.REGISTRATION_APPROVED, Map.of("greetingName", "Maria")))
+        .isInstanceOf(WhatsAppSendException.class);
+  }
+
+  @Test
+  void registrationRejected_comMotivo() {
+    assertThat(
+            renderer.render(
+                WhatsAppTemplate.REGISTRATION_REJECTED,
+                Map.of("greetingName", "Maria", "reason", "  não é morador da unidade ")))
+        .isEqualTo(
+            "Olá, Maria!\n\nSeu cadastro no HELBOR TRILOGY HOME não foi aprovado.\n\n"
+                + "Motivo: não é morador da unidade\n\n"
+                + "Se você acha que houve um engano, procure a administração do condomínio.");
+  }
+
+  @Test
+  void registrationRejected_semMotivoNemNome() {
+    assertThat(renderer.render(WhatsAppTemplate.REGISTRATION_REJECTED, Map.of("reason", " ")))
+        .isEqualTo(
+            "Olá!\n\nSeu cadastro no HELBOR TRILOGY HOME não foi aprovado.\n\n"
+                + "Se você acha que houve um engano, procure a administração do condomínio.");
+  }
 }

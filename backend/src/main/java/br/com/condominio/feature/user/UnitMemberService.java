@@ -4,6 +4,7 @@ import br.com.condominio.feature.access.AccessException;
 import br.com.condominio.feature.activity.ActivityAction;
 import br.com.condominio.feature.activity.ActivityNotifier;
 import br.com.condominio.feature.password.PasswordResetService;
+import br.com.condominio.feature.registration.event.RegistrationDecidedEvent;
 import br.com.condominio.feature.role.Role;
 import br.com.condominio.feature.role.RoleName;
 import br.com.condominio.feature.role.RoleRepository;
@@ -220,6 +221,7 @@ public class UnitMemberService {
     User master = requireMaster(masterUserId);
     User pending = requirePendingRequestInMyUnits(requestUserId, myUnitIds(master));
     pending.approveAsMember(masterUserId);
+    eventPublisher.publishEvent(RegistrationDecidedEvent.approved(requestUserId));
     activityNotifier.notify(
         ActivityAction.UPDATED, "Pedido de acesso", unitCode(pending.getUnitId()), masterUserId);
     log.info("Master {} aprovou pedido de acesso {}", masterUserId, requestUserId);
@@ -231,6 +233,7 @@ public class UnitMemberService {
     User master = requireMaster(masterUserId);
     User pending = requirePendingRequestInMyUnits(requestUserId, myUnitIds(master));
     pending.reject(masterUserId, reason);
+    eventPublisher.publishEvent(RegistrationDecidedEvent.rejected(requestUserId, reason));
     activityNotifier.notify(
         ActivityAction.DELETED, "Pedido de acesso", unitCode(pending.getUnitId()), masterUserId);
     log.info("Master {} recusou pedido de acesso {}", masterUserId, requestUserId);

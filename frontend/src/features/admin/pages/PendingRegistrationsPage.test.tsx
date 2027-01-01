@@ -55,5 +55,8 @@ describe('PendingRegistrationsPage no computador', () => {
     expect(listPendingMock).toHaveBeenCalledWith(0, 100);
     await userEvent.click(screen.getByRole('button', { name: 'Rejeitar Fulano de Tal' }));
     expect(screen.getByLabelText('Motivo da rejeição')).toHaveFocus();
+    expect(screen.getByLabelText('Motivo da rejeição')).toHaveAccessibleDescription(
+      'O morador recebe este motivo pelo WhatsApp.'
+    );
   });
 });

@@ -79,7 +79,11 @@ export function PendingRegistrationsPage() {
           value={rejectReason}
           onChange={(e) => setRejectReason(e.target.value)}
           placeholder="Ex.: não é morador da unidade"
+          aria-describedby="reject-reason-hint"
         />
+        <p id="reject-reason-hint" className="text-sm text-muted-foreground">
+          O morador recebe este motivo pelo WhatsApp.
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="destructive"

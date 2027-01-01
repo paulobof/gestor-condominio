@@ -4,6 +4,7 @@ import br.com.condominio.feature.consent.ConsentDocument;
 import br.com.condominio.feature.registration.dto.PendingRegistrationView;
 import br.com.condominio.feature.registration.dto.RegisterMasterRequest;
 import br.com.condominio.feature.registration.dto.RegistrationStatusResponse;
+import br.com.condominio.feature.registration.event.RegistrationDecidedEvent;
 import br.com.condominio.feature.registration.event.UnitJoinRequestedEvent;
 import br.com.condominio.feature.role.*;
 import br.com.condominio.feature.unit.Unit;
@@ -202,11 +203,13 @@ public class RegistrationService {
       Unit unit = unitRepo.findById(user.getUnitId()).orElseThrow();
       unit.assignMaster(user.getId());
       permissionGrants.grantIfAbsent(user.getId(), PermissionCode.RESIDENT_MANAGE, approverId);
+      events.publishEvent(RegistrationDecidedEvent.approved(userId));
       log.info("Master approved userId={} by approverId={}", userId, approverId);
       return;
     }
     // Morador comum: entra na unidade sem gestão e sem mastership (válvula do admin).
     user.approveAsMember(approverId);
+    events.publishEvent(RegistrationDecidedEvent.approved(userId));
     log.info("Member approved userId={} by approverId={}", userId, approverId);
   }
 
@@ -218,7 +221,8 @@ public class RegistrationService {
             .orElseThrow(
                 () -> new RegistrationException("USER_NOT_FOUND", "Usuário não encontrado"));
     user.reject(approverId, reason);
-    log.info("Master rejected userId={} by approverId={} reason='{}'", userId, approverId, reason);
+    events.publishEvent(RegistrationDecidedEvent.rejected(userId, reason));
+    log.info("Registration rejected userId={} by approverId={}", userId, approverId);
   }
 
   private PendingRegistrationView toPendingView(User u) {

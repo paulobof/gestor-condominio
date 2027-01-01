@@ -14,6 +14,8 @@ describe('PendingApprovalPage', () => {
     expect(screen.getByText(/responsável pela sua unidade/i)).toBeInTheDocument();
     expect(screen.getByText(/WhatsApp/)).toBeInTheDocument();
     expect(screen.getByText(/se estiver demorando/i)).toBeInTheDocument();
+    expect(screen.getByText(/aprovado ou recusado, você recebe um aviso/i)).toBeInTheDocument();
+    expect(screen.queryByText(/não enviamos aviso/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /voltar para o login/i })).toHaveAttribute(
       'href',
       '/login'

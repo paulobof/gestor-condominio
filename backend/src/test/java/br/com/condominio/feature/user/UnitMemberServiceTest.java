@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import br.com.condominio.feature.access.AccessException;
 import br.com.condominio.feature.activity.ActivityNotifier;
 import br.com.condominio.feature.password.PasswordResetService;
+import br.com.condominio.feature.registration.event.RegistrationDecidedEvent;
 import br.com.condominio.feature.role.Role;
 import br.com.condominio.feature.role.RoleName;
 import br.com.condominio.feature.role.RoleRepository;
@@ -105,6 +106,7 @@ class UnitMemberServiceTest {
     service.approveRequest(MASTER, MEMBER);
 
     verify(pending).approveAsMember(MASTER);
+    verify(eventPublisher).publishEvent(RegistrationDecidedEvent.approved(MEMBER));
   }
 
   @Test
@@ -120,6 +122,7 @@ class UnitMemberServiceTest {
     assertThatThrownBy(() -> service.approveRequest(MASTER, MEMBER))
         .isInstanceOf(UnitMemberException.class);
     verify(pending, never()).approveAsMember(any());
+    verify(eventPublisher, never()).publishEvent(any(Object.class));
   }
 
   @Test
@@ -150,6 +153,7 @@ class UnitMemberServiceTest {
     service.rejectRequest(MASTER, MEMBER, "não conheço");
 
     verify(pending).reject(MASTER, "não conheço");
+    verify(eventPublisher).publishEvent(RegistrationDecidedEvent.rejected(MEMBER, "não conheço"));
   }
 
   @Test

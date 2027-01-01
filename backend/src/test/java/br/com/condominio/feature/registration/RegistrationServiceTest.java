@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 
 import br.com.condominio.feature.consent.ConsentDocument;
 import br.com.condominio.feature.registration.dto.RegisterMasterRequest;
+import br.com.condominio.feature.registration.event.RegistrationDecidedEvent;
 import br.com.condominio.feature.registration.event.UnitJoinRequestedEvent;
 import br.com.condominio.feature.role.*;
 import br.com.condominio.feature.unit.Unit;
@@ -173,6 +174,62 @@ class RegistrationServiceTest {
     verify(user, never()).approveAsMaster(any());
     verify(permissionGrants, never()).grantIfAbsent(any(), any(), any());
     verify(unitRepo, never()).findById(any());
+  }
+
+  @Test
+  void approve_publicaAvisoDeCadastroAprovado() {
+    UUID memberId = UUID.randomUUID();
+    User user = mock(User.class);
+    when(user.getId()).thenReturn(memberId);
+    when(user.isUnitMaster()).thenReturn(false);
+    when(userRepo.findById(memberId)).thenReturn(Optional.of(user));
+
+    service.approve(memberId, UUID.randomUUID());
+
+    verify(events).publishEvent(RegistrationDecidedEvent.approved(memberId));
+  }
+
+  @Test
+  void approveMaster_publicaAvisoDeCadastroAprovado() {
+    UUID masterUserId = UUID.randomUUID();
+    UUID unitId = UUID.randomUUID();
+    User user = mock(User.class);
+    when(user.getId()).thenReturn(masterUserId);
+    when(user.getUnitId()).thenReturn(unitId);
+    when(user.isUnitMaster()).thenReturn(true);
+    when(userRepo.findById(masterUserId)).thenReturn(Optional.of(user));
+    when(unitRepo.findById(unitId)).thenReturn(Optional.of(mock(Unit.class)));
+
+    service.approve(masterUserId, UUID.randomUUID());
+
+    verify(events).publishEvent(RegistrationDecidedEvent.approved(masterUserId));
+  }
+
+  @Test
+  void reject_publicaAvisoDeCadastroRecusadoComMotivo() {
+    UUID userId = UUID.randomUUID();
+    UUID approverId = UUID.randomUUID();
+    User user = mock(User.class);
+    when(user.getId()).thenReturn(userId);
+    when(userRepo.findById(userId)).thenReturn(Optional.of(user));
+
+    service.reject(userId, approverId, "comprovante ilegível");
+
+    verify(user).reject(approverId, "comprovante ilegível");
+    verify(events).publishEvent(RegistrationDecidedEvent.rejected(userId, "comprovante ilegível"));
+  }
+
+  @Test
+  void reject_quandoUsuarioNaoEstaPendente_naoPublicaAviso() {
+    UUID userId = UUID.randomUUID();
+    User user = mock(User.class);
+    when(userRepo.findById(userId)).thenReturn(Optional.of(user));
+    doThrow(new IllegalStateException("not pending")).when(user).reject(any(), any());
+
+    assertThatThrownBy(() -> service.reject(userId, UUID.randomUUID(), "x"))
+        .isInstanceOf(IllegalStateException.class);
+
+    verify(events, never()).publishEvent(any(Object.class));
   }
 
   private RegisterMasterRequest baseReq() {

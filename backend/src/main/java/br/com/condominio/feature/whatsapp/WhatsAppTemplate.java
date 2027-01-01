@@ -48,5 +48,9 @@ public enum WhatsAppTemplate {
   /** Cobrança à síndica. Espera: {@code {items, link?}} ({@code items}: linhas já montadas). */
   COMPLAINT_SYNDIC_CHARGE,
   /** Prazo vencido, aviso diário à síndica. Espera: {@code {items, link?}}. */
-  COMPLAINT_SYNDIC_OVERDUE
+  COMPLAINT_SYNDIC_OVERDUE,
+  /** Cadastro do morador aprovado. Espera: {@code {greetingName?, link}} (link do app). */
+  REGISTRATION_APPROVED,
+  /** Cadastro do morador recusado. Espera: {@code {greetingName?, reason?}}. */
+  REGISTRATION_REJECTED
 }

@@ -35,4 +35,11 @@ describe('Page', () => {
     rerender(<DetailLayout main={<p>a</p>} />);
     expect(container.querySelector('aside')).toBeNull();
   });
+  it('cabeçalho dá o título da aba: texto do título ou documentTitle explícito', () => {
+    const { unmount } = render(<PageHeader title="Classificados" />);
+    expect(document.title).toBe('Classificados — HELBOR TRILOGY HOME');
+    unmount();
+    render(<PageHeader title={<span>Minha unidade 602C</span>} documentTitle="Minha unidade" />);
+    expect(document.title).toBe('Minha unidade — HELBOR TRILOGY HOME');
+  });
 });

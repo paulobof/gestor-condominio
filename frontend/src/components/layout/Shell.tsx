@@ -36,6 +36,17 @@ export function Shell() {
       {/* Altura da tela, sem rolar a janela: topo fixo e, abaixo, menu e conteúdo com rolagens
           independentes. */}
       <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+        <a
+          href="#conteudo"
+          onClick={(e) => {
+            // A área central rola sozinha: o salto pela âncora não leva o foco de teclado até ela.
+            e.preventDefault();
+            mainRef.current?.focus();
+          }}
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[70] focus:rounded-md focus:bg-card focus:px-4 focus:py-3 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          Pular para o conteúdo
+        </a>
         <div className="z-30 shrink-0 bg-background">
           <IndependentNotice />
           <header className="border-b border-border bg-card text-foreground">
@@ -45,9 +56,11 @@ export function Shell() {
                 size="sm"
                 onClick={() => setNavOpen(true)}
                 aria-label="Abrir menu"
+                aria-expanded={navOpen}
+                aria-controls="menu-celular"
                 className="text-foreground hover:bg-accent hover:text-foreground lg:hidden"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-5 w-5" aria-hidden="true" />
               </Button>
 
               <Link
@@ -107,10 +120,12 @@ export function Shell() {
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
+          <Sidebar id="menu-celular" open={navOpen} onClose={() => setNavOpen(false)} />
           <main
             ref={mainRef}
-            className="flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            id="conteudo"
+            tabIndex={-1}
+            className="flex min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain focus:outline-none"
           >
             <div className="flex-1">
               <Outlet />

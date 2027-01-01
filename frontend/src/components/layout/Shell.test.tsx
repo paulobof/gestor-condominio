@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -72,5 +72,34 @@ describe('Shell', () => {
     // o conteúdo não passa por trás de uma faixa transparente: o topo tem fundo próprio
     const header = screen.getByRole('banner');
     expect(header.parentElement?.className).toContain('bg-background');
+  });
+
+  it('primeiro foco é o "Pular para o conteúdo", que leva ao <main id="conteudo">', async () => {
+    renderShell(null);
+    await userEvent.tab();
+    const skip = screen.getByRole('link', { name: 'Pular para o conteúdo' });
+    expect(skip).toHaveFocus();
+    expect(skip).toHaveAttribute('href', '#conteudo');
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'conteudo');
+    expect(main).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('menu do celular: aria-expanded, foco no primeiro item, Esc fecha e devolve o foco', async () => {
+    const user = userEvent.setup();
+    renderShell({ id: 'u1', fullName: 'Ana', authorities: [] });
+    const button = screen.getByRole('button', { name: 'Abrir menu' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const dialog = screen.getByRole('dialog', { name: 'Menu' });
+    expect(button).toHaveAttribute('aria-controls', dialog.id);
+    const firstItem = within(dialog).getAllByRole('link')[0];
+    expect(firstItem).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
   });
 });

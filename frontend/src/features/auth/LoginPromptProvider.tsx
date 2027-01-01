@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LoginForm } from './LoginForm';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 interface LoginPromptOptions {
   reason?: string;
@@ -48,12 +49,10 @@ export function LoginPromptProvider({ children }: { children: ReactNode }) {
     setRequest((current) => (current?.onPath === pathname ? current : null));
   }, [pathname]);
 
-  // Ao abrir, o foco entra no diálogo (primeiro campo) — é o que leitor de tela e teclado esperam
-  // de um modal, e evita o autoFocus declarativo, que a regra de acessibilidade proíbe.
-  useEffect(() => {
-    if (!open) return;
-    dialogRef.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [open]);
+  // Ao abrir, o foco entra no diálogo (primeiro campo) e fica preso nele até fechar, quando volta a
+  // quem abriu — é o que leitor de tela e teclado esperam de um modal, e evita o autoFocus
+  // declarativo, que a regra de acessibilidade proíbe.
+  useFocusTrap(dialogRef, open, 'input');
 
   // Esc fecha; enquanto aberto, o fundo não rola.
   useEffect(() => {
@@ -100,10 +99,10 @@ export function LoginPromptProvider({ children }: { children: ReactNode }) {
               variant="ghost"
               size="sm"
               aria-label="Fechar"
-              className="absolute right-2 top-2 h-8 w-8 p-0"
+              className="absolute right-1 top-1 h-11 w-11 p-0"
               onClick={close}
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </Button>
             <h2 id="login-prompt-title" className="mb-1 font-heading text-lg font-semibold">
               Entrar

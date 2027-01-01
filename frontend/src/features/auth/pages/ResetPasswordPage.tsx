@@ -13,6 +13,7 @@ import { consumePasswordReset } from '@/features/auth/api/authApi';
 import { PasswordInput } from '@/components/ui/password-input';
 import { PasswordChecklist } from '@/components/auth/PasswordChecklist';
 import { passwordSchema } from '@/features/auth/passwordPolicy';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 const schema = z
   .object({
@@ -50,6 +51,7 @@ export function ResetPasswordPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const copy = params.get('primeiro') === '1' ? COPY.invite : COPY.reset;
+  useDocumentTitle(copy.title);
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
 

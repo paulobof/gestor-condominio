@@ -52,10 +52,11 @@ const useFormField = () => {
 
   const fieldState = getFieldState(fieldContext.name, formState);
 
-  const { id } = itemContext;
+  const { id, hasDescription } = itemContext;
 
   return {
     id,
+    hasDescription,
     name: fieldContext.name,
     formItemId: `${id}-form-item`,
     formDescriptionId: `${id}-form-item-description`,
@@ -66,6 +67,9 @@ const useFormField = () => {
 
 type FormItemContextValue = {
   id: string;
+  /** Há um FormDescription montado neste item — só então o controle aponta para ele. */
+  hasDescription: boolean;
+  setHasDescription: (has: boolean) => void;
 };
 
 const FormItemContext = React.createContext<FormItemContextValue | null>(null);
@@ -73,9 +77,14 @@ const FormItemContext = React.createContext<FormItemContextValue | null>(null);
 const FormItem = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, ...props }, ref) => {
     const id = React.useId();
+    const [hasDescription, setHasDescription] = React.useState(false);
+    const value = React.useMemo(
+      () => ({ id, hasDescription, setHasDescription }),
+      [id, hasDescription]
+    );
 
     return (
-      <FormItemContext.Provider value={{ id }}>
+      <FormItemContext.Provider value={value}>
         <div ref={ref} className={cn('space-y-2', className)} {...props} />
       </FormItemContext.Provider>
     );
@@ -104,13 +113,16 @@ const FormControl = React.forwardRef<
   React.ElementRef<typeof Slot>,
   React.ComponentPropsWithoutRef<typeof Slot>
 >(({ ...props }, ref) => {
-  const { error, formItemId, formDescriptionId, formMessageId } = useFormField();
+  const { error, formItemId, formDescriptionId, formMessageId, hasDescription } = useFormField();
+  const describedBy =
+    [hasDescription && formDescriptionId, error && formMessageId].filter(Boolean).join(' ') ||
+    undefined;
 
   return (
     <Slot
       ref={ref}
       id={formItemId}
-      aria-describedby={!error ? `${formDescriptionId}` : `${formDescriptionId} ${formMessageId}`}
+      aria-describedby={describedBy}
       aria-invalid={!!error}
       {...props}
     />
@@ -123,6 +135,13 @@ const FormDescription = React.forwardRef<
   React.HTMLAttributes<HTMLParagraphElement>
 >(({ className, ...props }, ref) => {
   const { formDescriptionId } = useFormField();
+  const itemContext = React.useContext(FormItemContext);
+  const setHasDescription = itemContext?.setHasDescription;
+
+  React.useLayoutEffect(() => {
+    setHasDescription?.(true);
+    return () => setHasDescription?.(false);
+  }, [setHasDescription]);
 
   return (
     <p
@@ -150,6 +169,7 @@ const FormMessage = React.forwardRef<
     <p
       ref={ref}
       id={formMessageId}
+      role="alert"
       className={cn('text-sm font-medium text-destructive', className)}
       {...props}
     >

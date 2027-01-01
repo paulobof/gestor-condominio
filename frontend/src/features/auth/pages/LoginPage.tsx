@@ -4,10 +4,12 @@ import { useAuth } from '@/features/auth/useAuth';
 import { LoginForm } from '@/features/auth/LoginForm';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { DeveloperCredit } from '@/components/branding/DeveloperCredit';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 export function LoginPage() {
   const { status } = useAuth();
   const navigate = useNavigate();
+  useDocumentTitle('Entrar');
 
   if (status === 'authenticated') return <Navigate to="/" replace />;
 

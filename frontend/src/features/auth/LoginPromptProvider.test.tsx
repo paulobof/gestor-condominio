@@ -95,4 +95,32 @@ describe('LoginPromptProvider', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     }
   );
+
+  it('prende o foco no popup e, ao fechar, devolve a quem abriu', async () => {
+    const user = userEvent.setup();
+    renderWithProvider();
+    const opener = screen.getByRole('button', { name: /abrir área com cadeado/i });
+    await user.click(opener);
+
+    const dialog = screen.getByRole('dialog');
+    expect(screen.getByLabelText('E-mail')).toHaveFocus();
+    for (let i = 0; i < 15; i++) {
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+  });
+
+  it('botão de fechar tem área de toque de 44px', async () => {
+    const user = userEvent.setup();
+    renderWithProvider();
+    await user.click(screen.getByRole('button', { name: /abrir área com cadeado/i }));
+    const close = screen
+      .getAllByRole('button', { name: 'Fechar' })
+      .find((b) => b.getAttribute('tabindex') !== '-1');
+    expect(close).toHaveClass('h-11', 'w-11');
+  });
 });

@@ -101,6 +101,7 @@ export default function App() {
   return (
     <Page variant="list">
       <PageHeader
+        documentTitle="Início"
         title={user ? `Olá, ${user.greetingName || user.fullName} 👋` : 'HELBOR TRILOGY HOME'}
         description={
           user ? 'Escolha uma área do portal.' : 'Veja o que está acontecendo no condomínio.'

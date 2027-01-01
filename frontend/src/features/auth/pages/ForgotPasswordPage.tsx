@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requestPasswordReset } from '@/features/auth/api/authApi';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 const schema = z.object({
   email: z.string().min(1, 'Informe seu e-mail').email('E-mail inválido'),
@@ -17,6 +18,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export function ForgotPasswordPage() {
+  useDocumentTitle('Esqueci minha senha');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const {
@@ -73,9 +75,10 @@ export function ForgotPasswordPage() {
                   autoComplete="email"
                   {...register('email')}
                   aria-invalid={!!errors.email}
+                  aria-describedby={errors.email ? 'email-error' : undefined}
                 />
                 {errors.email && (
-                  <p role="alert" className="text-sm text-destructive">
+                  <p id="email-error" role="alert" className="text-sm text-destructive">
                     {errors.email.message}
                   </p>
                 )}

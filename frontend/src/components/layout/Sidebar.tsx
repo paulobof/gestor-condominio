@@ -1,10 +1,11 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, Lock } from 'lucide-react';
 // nota: 'Privacidade' foi removida do menu a pedido; rota /privacidade segue por URL.
 import { useAuth } from '@/features/auth/useAuth';
 import { useLoginPrompt } from '@/features/auth/useLoginPrompt';
 import { DeveloperCredit } from '@/components/branding/DeveloperCredit';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 import {
   activeNavPath,
   brandColor as hsl,
@@ -189,12 +190,20 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 interface SidebarProps {
+  /** id do drawer do celular — o botão que o abre aponta para ele (aria-controls). */
+  id?: string;
   open: boolean;
   onClose: () => void;
 }
 
-/** Menu lateral: fixo no desktop (lg+), drawer deslizante no mobile. */
-export function Sidebar({ open, onClose }: SidebarProps) {
+/**
+ * Menu lateral: fixo no desktop (lg+), drawer deslizante no mobile. O drawer prende o foco
+ * enquanto aberto (começa no primeiro item) e, ao fechar, devolve o foco ao botão que o abriu.
+ */
+export function Sidebar({ id, open, onClose }: SidebarProps) {
+  const drawerRef = useRef<HTMLElement>(null);
+  useFocusTrap(drawerRef, open);
+
   return (
     <>
       {/* Desktop: sempre visível, com rolagem própria (independente do conteúdo) */}
@@ -205,6 +214,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       {/* Mobile: drawer lateral */}
       {open && (
         <div
+          id={id}
           className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
           aria-modal="true"
@@ -213,10 +223,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           <button
             type="button"
             aria-label="Fechar menu"
+            tabIndex={-1}
             className="absolute inset-0 bg-black/50"
             onClick={onClose}
           />
-          <aside className="absolute left-0 top-0 flex h-full w-72 max-w-[82%] flex-col overflow-y-auto overscroll-contain border-r border-border bg-card shadow-xl">
+          <aside
+            ref={drawerRef}
+            className="absolute left-0 top-0 flex h-full w-72 max-w-[82%] flex-col overflow-y-auto overscroll-contain border-r border-border bg-card shadow-xl"
+          >
             <div className="px-4 py-3 font-heading text-sm font-semibold text-muted-foreground">
               Menu
             </div>

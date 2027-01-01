@@ -3,6 +3,7 @@ import { Building2, MessageCircle, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DeveloperCredit } from '@/components/branding/DeveloperCredit';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 /**
  * Página pública de apresentação. Existe para responder, antes do cadastro, as três perguntas que
@@ -12,6 +13,7 @@ import { DeveloperCredit } from '@/components/branding/DeveloperCredit';
  * entra.
  */
 export function AboutPage() {
+  useDocumentTitle('Sobre o aplicativo');
   return (
     <main className="mx-auto max-w-2xl p-4 pb-10">
       <header className="py-6 text-center">

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 /**
  * Larguras por tipo de tela. As páginas alinham à ESQUERDA, junto ao menu lateral (lê como app,
@@ -45,19 +46,23 @@ export function Page({
 
 /**
  * Título da página com a ação principal na mesma linha (quebra para baixo no celular).
- * `accent` é a cor de marca da área (mesma do item no menu).
+ * `accent` é a cor de marca da área (mesma do item no menu). Também dá o título da aba: o próprio
+ * `title` quando é texto, ou `documentTitle` quando o título é um elemento.
  */
 export function PageHeader({
   title,
+  documentTitle,
   description,
   accent,
   actions,
 }: {
   title: ReactNode;
+  documentTitle?: string;
   description?: ReactNode;
   accent?: 'red' | 'orange' | 'green' | 'blue' | 'ink';
   actions?: ReactNode;
 }) {
+  useDocumentTitle(documentTitle ?? (typeof title === 'string' ? title : undefined));
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 space-y-1">

@@ -5,6 +5,7 @@ import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { Shell } from '@/components/layout/Shell';
 import { PublicShell } from '@/components/layout/PublicShell';
 import { lazyPage } from '@/components/routing/lazyPage';
+import { RouteError } from '@/components/routing/RouteError';
 import App from './App';
 
 // Home e login ficam no chunk principal; as demais telas são baixadas ao abrir a rota.
@@ -197,6 +198,7 @@ function LoginPromptLayout() {
 const router = createBrowserRouter([
   {
     element: <LoginPromptLayout />,
+    errorElement: <RouteError />,
     children: [
       {
         // Casca pública: aviso de app independente (LGPD) fixo no topo das telas sem login.

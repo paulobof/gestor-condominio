@@ -187,8 +187,9 @@ export function PrivacyPage() {
             <CardTitle className="text-lg">Comunicações WhatsApp</CardTitle>
           </div>
           <CardDescription>
-            Receber avisos operacionais via WhatsApp (não-essenciais). Reset de senha é sempre
-            enviado, independente desta preferência.
+            Receber pelo WhatsApp avisos sobre o andamento das suas reclamações. Mensagens de acesso
+            à conta (link para criar ou redefinir a senha) e pedidos de entrada na sua unidade são
+            sempre enviados, independente desta preferência.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex items-center justify-between">

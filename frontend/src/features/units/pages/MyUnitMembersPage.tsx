@@ -174,7 +174,7 @@ export function MyUnitMembersPage() {
           {canManage ? (
             <Link
               to={editTo(m.id)}
-              className="inline-flex min-h-7 items-center rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-7 items-center pointer-coarse:min-h-11 rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {m.fullName}
             </Link>
@@ -370,7 +370,7 @@ function AddMemberForm({
   const [gender, setGender] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [unitId, setUnitId] = useState('');
-  const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [saving, setSaving] = useState(false);
   const [inviteMessage, setInviteMessage] = useState<string | null>(null);
 
@@ -429,7 +429,7 @@ function AddMemberForm({
                 id="nm-unit"
                 value={unitId}
                 onChange={(e) => setUnitId(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
               >
                 <option value="">Selecione…</option>
                 {units.map((u) => (
@@ -470,7 +470,7 @@ function AddMemberForm({
               id="nm-gender"
               value={gender}
               onChange={(e) => setGender(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
             >
               {GENDERS.map((g) => (
                 <option key={g.value} value={g.value}>
@@ -488,17 +488,20 @@ function AddMemberForm({
               type="date"
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
             />
           </div>
           <label className="flex min-h-[44px] items-center gap-3 text-sm">
             <input
               type="checkbox"
-              className="h-5 w-5"
+              className="h-5 w-5 shrink-0"
               checked={whatsappOptIn}
               onChange={(e) => setWhatsappOptIn(e.target.checked)}
             />
-            <span>Avisar por WhatsApp</span>
+            <span>
+              O morador aceita receber pelo WhatsApp avisos sobre o andamento das reclamações dele
+              (o link para criar a senha é enviado de qualquer forma)
+            </span>
           </label>
           <div className="flex gap-2">
             <Button
@@ -615,7 +618,7 @@ function EditMemberForm({
               id="em-gender"
               value={gender}
               onChange={(e) => setGender(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
             >
               {GENDERS.map((g) => (
                 <option key={g.value} value={g.value}>
@@ -633,7 +636,7 @@ function EditMemberForm({
               type="date"
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
             />
           </div>
           <div className="flex gap-2">
@@ -679,7 +682,7 @@ function Field({
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-[44px] w-full rounded-lg border border-border bg-background px-3 text-sm"
+        className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-sm"
       />
     </div>
   );

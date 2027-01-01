@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import { PasswordChecklist } from '@/components/auth/PasswordChecklist';
 import { isStrongPassword } from '@/features/auth/passwordPolicy';
 import { useAuth } from '@/features/auth/useAuth';
 import { parsePhone, isValidPhone } from '@/lib/phone';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 
 /**
  * Cadastro do morador. Pede só o essencial — sem comprovante de residência.
@@ -24,6 +25,7 @@ import { parsePhone, isValidPhone } from '@/lib/phone';
 export function RegisterMasterPage() {
   const navigate = useNavigate();
   const { login } = useAuth();
+  useDocumentTitle('Criar minha conta');
   const [fullName, setFullName] = useState('');
   const [greetingName, setGreetingName] = useState('');
   const [email, setEmail] = useState('');
@@ -33,7 +35,7 @@ export function RegisterMasterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [consentVersion, setConsentVersion] = useState<string | null>(null);
-  const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const phoneParsed = parsePhone(phone);
@@ -42,15 +44,19 @@ export function RegisterMasterPage() {
   const passwordsMatch = password === confirmPassword;
   const confirmMismatch = confirmPassword.length > 0 && !passwordsMatch;
 
-  const canSubmit =
-    !!fullName &&
-    !!greetingName &&
-    !!email &&
-    phoneValid &&
-    !!unitCode &&
-    isStrongPassword(password) &&
-    passwordsMatch &&
-    !!consentVersion;
+  // O que ainda falta, na ordem da tela — mostrado perto do botão enquanto ele está bloqueado.
+  const missing = [
+    !unitCode && 'unidade',
+    !fullName && 'nome completo',
+    !greetingName && 'como prefere ser chamado',
+    !email && 'e-mail',
+    !phoneValid && 'telefone',
+    !isStrongPassword(password) && 'senha forte',
+    isStrongPassword(password) && (!confirmPassword || !passwordsMatch) && 'confirmar a senha',
+    !consentVersion && 'aceitar o termo',
+  ].filter((m): m is string => !!m);
+
+  const canSubmit = missing.length === 0;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -103,6 +109,12 @@ export function RegisterMasterPage() {
                 setHasMaster(h);
               }}
             />
+            {unitCode && hasMaster && (
+              <p className="mt-3 rounded-md bg-muted p-3 text-sm" role="status">
+                A unidade <strong>{unitCode}</strong> já tem um responsável cadastrado. Seu cadastro
+                vai precisar da aprovação dele — ele é avisado pelo WhatsApp assim que você enviar.
+              </p>
+            )}
           </section>
           <section className="space-y-3">
             <h2 className="font-semibold">2. Seus dados</h2>
@@ -165,7 +177,8 @@ export function RegisterMasterPage() {
                 checked={whatsappOptIn}
                 onChange={(e) => setWhatsappOptIn(e.target.checked)}
               />
-              Aceito receber comunicações operacionais via WhatsApp neste número.
+              Aceito receber pelo WhatsApp, neste número, avisos sobre o andamento das minhas
+              reclamações.
             </label>
           </section>
           <section>
@@ -175,15 +188,33 @@ export function RegisterMasterPage() {
               onChange={(a, v) => setConsentVersion(a ? v : null)}
             />
           </section>
-          {unitCode && hasMaster && (
-            <p className="rounded-md bg-muted p-3 text-sm" role="status">
-              A unidade <strong>{unitCode}</strong> já tem um responsável cadastrado. Seu acesso
-              precisa da aprovação dele — ele será avisado por WhatsApp assim que você enviar.
+          <div className="space-y-2">
+            <Button
+              onClick={submit}
+              disabled={!canSubmit || submitting}
+              aria-describedby={canSubmit ? undefined : 'register-missing'}
+              className="min-h-11 w-full"
+            >
+              {submitting ? 'Enviando...' : 'Criar minha conta'}
+            </Button>
+            {!canSubmit && (
+              <p
+                id="register-missing"
+                data-testid="register-missing"
+                className="text-center text-sm text-muted-foreground"
+              >
+                Falta: {missing.join(', ')}
+              </p>
+            )}
+            <p className="text-center text-sm">
+              <Link
+                to="/login"
+                className="inline-flex min-h-[44px] items-center rounded px-2 text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Já tenho conta
+              </Link>
             </p>
-          )}
-          <Button onClick={submit} disabled={!canSubmit || submitting} className="w-full">
-            {submitting ? 'Enviando...' : 'Criar minha conta'}
-          </Button>
+          </div>
         </CardContent>
       </Card>
     </main>

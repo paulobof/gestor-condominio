@@ -168,6 +168,8 @@ describe('MyUnitMembersPage — adicionar', () => {
     await user.type(screen.getByLabelText('Como chamar'), 'Novo');
     await user.type(screen.getByLabelText('E-mail'), 'novo@x.com');
     await user.type(screen.getByLabelText('Telefone'), '11977776666');
+    // Opt-in é do próprio morador: vem desmarcado e quem cadastra só marca se ele aceitou.
+    expect(screen.getByRole('checkbox', { name: /reclama[çc][õo]es/i })).not.toBeChecked();
     await user.click(screen.getByRole('button', { name: /^cadastrar$/i }));
 
     await waitFor(() => expect(createMock).toHaveBeenCalled());
@@ -175,7 +177,7 @@ describe('MyUnitMembersPage — adicionar', () => {
     expect(payload.fullName).toBe('Novo Morador');
     expect(payload.greetingName).toBe('Novo');
     expect(payload.email).toBe('novo@x.com');
-    expect(payload.whatsappOptIn).toBe(true);
+    expect(payload.whatsappOptIn).toBe(false);
 
     expect(
       await screen.findByText(

@@ -54,6 +54,19 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, './src'),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // React e o roteador mudam pouco: num chunk à parte, continuam no cache entre deploys.
+          manualChunks: (id) =>
+            /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/.test(
+              id
+            )
+              ? 'vendor-react'
+              : undefined,
+        },
+      },
+    },
     preview: { headers: { 'Content-Security-Policy': productionCsp(env.CSP_API_ORIGIN) } },
     server: {
       port: Number(env.VITE_DEV_PORT ?? 5173),

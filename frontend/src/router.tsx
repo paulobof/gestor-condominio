@@ -1,53 +1,185 @@
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { LoginPromptProvider } from '@/features/auth/LoginPromptProvider';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
-import { RegisterMasterPage } from '@/features/auth/pages/RegisterMasterPage';
-import { PendingApprovalPage } from '@/features/auth/pages/PendingApprovalPage';
-import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage';
-import { PrivacyPage } from '@/features/privacy/pages/PrivacyPage';
-import { AboutPage } from '@/features/about/pages/AboutPage';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { Shell } from '@/components/layout/Shell';
 import { PublicShell } from '@/components/layout/PublicShell';
-import { PendingRegistrationsPage } from '@/features/admin/pages/PendingRegistrationsPage';
-import { ClassifiedsListPage } from '@/features/classifieds/pages/ClassifiedsListPage';
-import { ClassifiedDetailPage } from '@/features/classifieds/pages/ClassifiedDetailPage';
-import { ClassifiedFormPage } from '@/features/classifieds/pages/ClassifiedFormPage';
-import { RecommendationsListPage } from '@/features/recommendations/pages/RecommendationsListPage';
-import { RecommendationDetailPage } from '@/features/recommendations/pages/RecommendationDetailPage';
-import { RecommendationFormPage } from '@/features/recommendations/pages/RecommendationFormPage';
-import { AnnouncementsListPage } from '@/features/announcements/pages/AnnouncementsListPage';
-import { AnnouncementDetailPage } from '@/features/announcements/pages/AnnouncementDetailPage';
-import { AnnouncementFormPage } from '@/features/announcements/pages/AnnouncementFormPage';
-import { FaqPage } from '@/features/faq/pages/FaqPage';
-import { FaqAdminPage } from '@/features/faq/pages/FaqAdminPage';
-import { InfoPage } from '@/features/generalinfo/pages/InfoPage';
-import { InfoAdminPage } from '@/features/generalinfo/pages/InfoAdminPage';
-import { AccessManagementPage } from '@/features/access/pages/AccessManagementPage';
-import { MyUnitMembersPage } from '@/features/units/pages/MyUnitMembersPage';
-import { NpsPage } from '@/features/nps/pages/NpsPage';
-import { ParkingRentalsListPage } from '@/features/parking-rentals/pages/ParkingRentalsListPage';
-import { ComplaintsPage } from '@/features/complaints/pages/ComplaintsPage';
-import { LegacyComplaintsRedirect } from '@/features/complaints/components/LegacyComplaintsRedirect';
-import { ComplaintFormPage } from '@/features/complaints/pages/ComplaintFormPage';
-import { ComplaintDetailPage } from '@/features/complaints/pages/ComplaintDetailPage';
-import { ComplaintsAdminPage } from '@/features/complaints/pages/ComplaintsAdminPage';
-import { ComplaintAdminDetailPage } from '@/features/complaints/pages/ComplaintAdminDetailPage';
-import { ComplaintForwardPage } from '@/features/complaints/pages/ComplaintForwardPage';
-import { ComplaintCatalogPage } from '@/features/complaints/pages/ComplaintCatalogPage';
-import { SyndicComplaintsPage } from '@/features/complaints/pages/SyndicComplaintsPage';
-import { SyndicComplaintDetailPage } from '@/features/complaints/pages/SyndicComplaintDetailPage';
-import { ParkingRentalDetailPage } from '@/features/parking-rentals/pages/ParkingRentalDetailPage';
-import { ParkingRentalFormPage } from '@/features/parking-rentals/pages/ParkingRentalFormPage';
-import { DocumentsPage } from '@/features/documents/pages/DocumentsPage';
-import { MyProfilePage } from '@/features/profile/pages/MyProfilePage';
-import { PollsPage } from '@/features/polls/pages/PollsPage';
-import { PollDetailPage } from '@/features/polls/pages/PollDetailPage';
-import { PollsAdminPage } from '@/features/polls/pages/PollsAdminPage';
-import { PollFormPage } from '@/features/polls/pages/PollFormPage';
-import { PollAdminDetailPage } from '@/features/polls/pages/PollAdminDetailPage';
+import { lazyPage } from '@/components/routing/lazyPage';
 import App from './App';
+
+// Home e login ficam no chunk principal; as demais telas são baixadas ao abrir a rota.
+const RegisterMasterPage = lazyPage(
+  () => import('@/features/auth/pages/RegisterMasterPage'),
+  (m) => m.RegisterMasterPage
+);
+const PendingApprovalPage = lazyPage(
+  () => import('@/features/auth/pages/PendingApprovalPage'),
+  (m) => m.PendingApprovalPage
+);
+const ForgotPasswordPage = lazyPage(
+  () => import('@/features/auth/pages/ForgotPasswordPage'),
+  (m) => m.ForgotPasswordPage
+);
+const ResetPasswordPage = lazyPage(
+  () => import('@/features/auth/pages/ResetPasswordPage'),
+  (m) => m.ResetPasswordPage
+);
+const PrivacyPage = lazyPage(
+  () => import('@/features/privacy/pages/PrivacyPage'),
+  (m) => m.PrivacyPage
+);
+const AboutPage = lazyPage(
+  () => import('@/features/about/pages/AboutPage'),
+  (m) => m.AboutPage
+);
+const PendingRegistrationsPage = lazyPage(
+  () => import('@/features/admin/pages/PendingRegistrationsPage'),
+  (m) => m.PendingRegistrationsPage
+);
+const ClassifiedsListPage = lazyPage(
+  () => import('@/features/classifieds/pages/ClassifiedsListPage'),
+  (m) => m.ClassifiedsListPage
+);
+const ClassifiedDetailPage = lazyPage(
+  () => import('@/features/classifieds/pages/ClassifiedDetailPage'),
+  (m) => m.ClassifiedDetailPage
+);
+const ClassifiedFormPage = lazyPage(
+  () => import('@/features/classifieds/pages/ClassifiedFormPage'),
+  (m) => m.ClassifiedFormPage
+);
+const RecommendationsListPage = lazyPage(
+  () => import('@/features/recommendations/pages/RecommendationsListPage'),
+  (m) => m.RecommendationsListPage
+);
+const RecommendationDetailPage = lazyPage(
+  () => import('@/features/recommendations/pages/RecommendationDetailPage'),
+  (m) => m.RecommendationDetailPage
+);
+const RecommendationFormPage = lazyPage(
+  () => import('@/features/recommendations/pages/RecommendationFormPage'),
+  (m) => m.RecommendationFormPage
+);
+const AnnouncementsListPage = lazyPage(
+  () => import('@/features/announcements/pages/AnnouncementsListPage'),
+  (m) => m.AnnouncementsListPage
+);
+const AnnouncementDetailPage = lazyPage(
+  () => import('@/features/announcements/pages/AnnouncementDetailPage'),
+  (m) => m.AnnouncementDetailPage
+);
+const AnnouncementFormPage = lazyPage(
+  () => import('@/features/announcements/pages/AnnouncementFormPage'),
+  (m) => m.AnnouncementFormPage
+);
+const FaqPage = lazyPage(
+  () => import('@/features/faq/pages/FaqPage'),
+  (m) => m.FaqPage
+);
+const FaqAdminPage = lazyPage(
+  () => import('@/features/faq/pages/FaqAdminPage'),
+  (m) => m.FaqAdminPage
+);
+const InfoPage = lazyPage(
+  () => import('@/features/generalinfo/pages/InfoPage'),
+  (m) => m.InfoPage
+);
+const InfoAdminPage = lazyPage(
+  () => import('@/features/generalinfo/pages/InfoAdminPage'),
+  (m) => m.InfoAdminPage
+);
+const AccessManagementPage = lazyPage(
+  () => import('@/features/access/pages/AccessManagementPage'),
+  (m) => m.AccessManagementPage
+);
+const MyUnitMembersPage = lazyPage(
+  () => import('@/features/units/pages/MyUnitMembersPage'),
+  (m) => m.MyUnitMembersPage
+);
+const NpsPage = lazyPage(
+  () => import('@/features/nps/pages/NpsPage'),
+  (m) => m.NpsPage
+);
+const ParkingRentalsListPage = lazyPage(
+  () => import('@/features/parking-rentals/pages/ParkingRentalsListPage'),
+  (m) => m.ParkingRentalsListPage
+);
+const ComplaintsPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintsPage'),
+  (m) => m.ComplaintsPage
+);
+const LegacyComplaintsRedirect = lazyPage(
+  () => import('@/features/complaints/components/LegacyComplaintsRedirect'),
+  (m) => m.LegacyComplaintsRedirect
+);
+const ComplaintFormPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintFormPage'),
+  (m) => m.ComplaintFormPage
+);
+const ComplaintDetailPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintDetailPage'),
+  (m) => m.ComplaintDetailPage
+);
+const ComplaintsAdminPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintsAdminPage'),
+  (m) => m.ComplaintsAdminPage
+);
+const ComplaintAdminDetailPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintAdminDetailPage'),
+  (m) => m.ComplaintAdminDetailPage
+);
+const ComplaintForwardPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintForwardPage'),
+  (m) => m.ComplaintForwardPage
+);
+const ComplaintCatalogPage = lazyPage(
+  () => import('@/features/complaints/pages/ComplaintCatalogPage'),
+  (m) => m.ComplaintCatalogPage
+);
+const SyndicComplaintsPage = lazyPage(
+  () => import('@/features/complaints/pages/SyndicComplaintsPage'),
+  (m) => m.SyndicComplaintsPage
+);
+const SyndicComplaintDetailPage = lazyPage(
+  () => import('@/features/complaints/pages/SyndicComplaintDetailPage'),
+  (m) => m.SyndicComplaintDetailPage
+);
+const ParkingRentalDetailPage = lazyPage(
+  () => import('@/features/parking-rentals/pages/ParkingRentalDetailPage'),
+  (m) => m.ParkingRentalDetailPage
+);
+const ParkingRentalFormPage = lazyPage(
+  () => import('@/features/parking-rentals/pages/ParkingRentalFormPage'),
+  (m) => m.ParkingRentalFormPage
+);
+const DocumentsPage = lazyPage(
+  () => import('@/features/documents/pages/DocumentsPage'),
+  (m) => m.DocumentsPage
+);
+const MyProfilePage = lazyPage(
+  () => import('@/features/profile/pages/MyProfilePage'),
+  (m) => m.MyProfilePage
+);
+const PollsPage = lazyPage(
+  () => import('@/features/polls/pages/PollsPage'),
+  (m) => m.PollsPage
+);
+const PollDetailPage = lazyPage(
+  () => import('@/features/polls/pages/PollDetailPage'),
+  (m) => m.PollDetailPage
+);
+const PollsAdminPage = lazyPage(
+  () => import('@/features/polls/pages/PollsAdminPage'),
+  (m) => m.PollsAdminPage
+);
+const PollFormPage = lazyPage(
+  () => import('@/features/polls/pages/PollFormPage'),
+  (m) => m.PollFormPage
+);
+const PollAdminDetailPage = lazyPage(
+  () => import('@/features/polls/pages/PollAdminDetailPage'),
+  (m) => m.PollAdminDetailPage
+);
 
 /**
  * Casca invisivel acima de todas as rotas. O popup de entrada precisa estar disponivel tanto para

@@ -94,6 +94,67 @@ class AuthServiceTest {
     verifyNoInteractions(refreshTokens);
   }
 
+  // ===== cadastro não ativo: só diz o motivo depois que a senha confere =====
+
+  @Test
+  void login_cadastroPendente_senhaCerta_avisaQueAguardaAprovacao() {
+    ReflectionTestUtils.setField(user, "status", UserStatus.PENDING_APPROVAL);
+
+    assertThatThrownBy(() -> service.login("ana@x.com", "certa", true))
+        .isInstanceOfSatisfying(
+            AccountNotActiveException.class,
+            e -> {
+              assertThat(e.getCode()).isEqualTo("ACCOUNT_PENDING");
+              assertThat(e.getReason()).isNull();
+            });
+    verify(attempts, never()).recordFailure(userId);
+    verifyNoInteractions(refreshTokens);
+  }
+
+  @Test
+  void login_cadastroRecusado_senhaCerta_devolveOMotivo() {
+    ReflectionTestUtils.setField(user, "status", UserStatus.REJECTED);
+    ReflectionTestUtils.setField(user, "rejectionReason", "Não reconheço esta pessoa");
+
+    assertThatThrownBy(() -> service.login("ana@x.com", "certa", true))
+        .isInstanceOfSatisfying(
+            AccountNotActiveException.class,
+            e -> {
+              assertThat(e.getCode()).isEqualTo("ACCOUNT_REJECTED");
+              assertThat(e.getReason()).isEqualTo("Não reconheço esta pessoa");
+            });
+    verifyNoInteractions(refreshTokens);
+  }
+
+  @Test
+  void login_cadastroNaoAtivo_senhaErrada_continuaGenerico() {
+    for (UserStatus s : List.of(UserStatus.PENDING_APPROVAL, UserStatus.REJECTED)) {
+      ReflectionTestUtils.setField(user, "status", s);
+      assertThatThrownBy(() -> service.login("ana@x.com", "errada", true))
+          .isExactlyInstanceOf(BadCredentialsException.class);
+    }
+    verify(attempts, times(2)).recordFailure(userId);
+  }
+
+  @Test
+  void login_contaDesativadaOuRemovida_senhaCerta_continuaGenerico() {
+    for (UserStatus s : List.of(UserStatus.DISABLED, UserStatus.ANONYMIZED)) {
+      ReflectionTestUtils.setField(user, "status", s);
+      assertThatThrownBy(() -> service.login("ana@x.com", "certa", true))
+          .isExactlyInstanceOf(BadCredentialsException.class);
+    }
+    verifyNoInteractions(refreshTokens);
+  }
+
+  @Test
+  void login_contaBloqueada_naoRevelaStatusNemComSenhaCerta() {
+    ReflectionTestUtils.setField(user, "status", UserStatus.PENDING_APPROVAL);
+    when(attempts.isLocked(userId)).thenReturn(true);
+
+    assertThatThrownBy(() -> service.login("ana@x.com", "certa", true))
+        .isExactlyInstanceOf(BadCredentialsException.class);
+  }
+
   @Test
   void login_senhaTrocadaEnquantoConferia_eRecusado() {
     when(userRepo.existsByIdAndStatusAndPasswordHash(userId, UserStatus.ACTIVE, "HASH"))

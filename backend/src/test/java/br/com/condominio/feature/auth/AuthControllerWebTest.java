@@ -121,6 +121,34 @@ class AuthControllerWebTest {
   }
 
   @Test
+  void login_cadastroPendente_returns403_comCodigoProprio() throws Exception {
+    when(authService.login(any(), any(), anyBoolean()))
+        .thenThrow(AccountNotActiveException.pending());
+
+    mvc.perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"paulo@test.com\",\"password\":\"certa\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCOUNT_PENDING"))
+        .andExpect(header().doesNotExist("Set-Cookie"));
+  }
+
+  @Test
+  void login_cadastroRecusado_returns403_comMotivo() throws Exception {
+    when(authService.login(any(), any(), anyBoolean()))
+        .thenThrow(AccountNotActiveException.rejected("Unidade errada"));
+
+    mvc.perform(
+            post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"paulo@test.com\",\"password\":\"certa\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("ACCOUNT_REJECTED"))
+        .andExpect(jsonPath("$.message").value(containsString("Unidade errada")));
+  }
+
+  @Test
   void refresh_missingCookie_returns403() throws Exception {
     mvc.perform(post("/api/auth/refresh")).andExpect(status().isForbidden());
     verify(authService, never()).refresh(any());

@@ -14,6 +14,23 @@ import { isPasskeyCancelled } from '@/features/passkey/passkeyClient';
 import { markPasskeyOfferSeen, offerPasskeyOnce } from '@/features/passkey/passkeyOffer';
 import { usePasskeySupport } from '@/features/passkey/usePasskeySupport';
 
+/**
+ * Por que a entrada falhou, em linguagem de gente. O servidor só diz "pendente"/"recusado" depois de
+ * conferir a senha; senha errada ou e-mail desconhecido recebem sempre a mesma resposta genérica.
+ */
+function loginErrorMessage(err: unknown): string {
+  const data = (err as { response?: { data?: { code?: string; message?: string } } })?.response
+    ?.data;
+  switch (data?.code) {
+    case 'ACCOUNT_PENDING':
+      return 'Seu cadastro ainda está aguardando aprovação. Quem aprova é o responsável pela sua unidade (ou a administração do condomínio). Se estiver demorando, fale com ele.';
+    case 'ACCOUNT_REJECTED':
+      return `${data.message ?? 'Seu cadastro não foi aprovado.'} Em caso de dúvida, fale com o responsável pela sua unidade ou com a administração do condomínio.`;
+    default:
+      return 'E-mail ou senha inválidos.';
+  }
+}
+
 const schema = z.object({
   email: z.string().min(1, 'Informe seu e-mail').email('E-mail inválido'),
   password: z.string().min(1, 'Informe sua senha'),
@@ -32,6 +49,7 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
   const navigate = useNavigate();
   const passkeySupported = usePasskeySupport();
   const [submitting, setSubmitting] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   const {
     register,
@@ -42,12 +60,13 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
 
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
+    setLoginError(null);
     try {
       await login(data.email, data.password, data.rememberMe);
       onSuccess();
       if (passkeySupported) offerPasskeyOnce(() => navigate('/meu-cadastro#biometria'));
-    } catch {
-      toast.error('E-mail ou senha inválidos, ou cadastro não ativo.');
+    } catch (err) {
+      setLoginError(loginErrorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -86,9 +105,10 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           autoComplete="email"
           {...register('email')}
           aria-invalid={!!errors.email}
+          aria-describedby={errors.email ? 'email-error' : undefined}
         />
         {errors.email && (
-          <p role="alert" className="text-sm text-destructive">
+          <p id="email-error" role="alert" className="text-sm text-destructive">
             {errors.email.message}
           </p>
         )}
@@ -100,9 +120,10 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           autoComplete="current-password"
           {...register('password')}
           aria-invalid={!!errors.password}
+          aria-describedby={errors.password ? 'password-error' : undefined}
         />
         {errors.password && (
-          <p role="alert" className="text-sm text-destructive">
+          <p id="password-error" role="alert" className="text-sm text-destructive">
             {errors.password.message}
           </p>
         )}
@@ -122,6 +143,14 @@ export function LoginForm({ onSuccess }: { onSuccess: () => void }) {
           Marque só no seu próprio aparelho.
         </p>
       </div>
+      {loginError && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground"
+        >
+          {loginError}
+        </p>
+      )}
       <Button type="submit" disabled={submitting} className="min-h-11 w-full">
         {submitting ? 'Entrando...' : 'Entrar'}
       </Button>

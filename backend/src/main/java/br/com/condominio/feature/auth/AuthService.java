@@ -48,14 +48,19 @@ public class AuthService {
       log.warn("Login locked for userId={}", user.getId());
       throw new BadCredentialsException("Account temporarily locked");
     }
-    if (user.getStatus() != UserStatus.ACTIVE) {
-      log.info("Login rejected for userId={} status={}", user.getId(), user.getStatus());
-      attemptTracker.recordFailure(user.getId());
-      throw new BadCredentialsException("Account not active");
-    }
+    // A senha é conferida antes do status: só quem prova que é o dono fica sabendo que o cadastro
+    // está pendente ou foi recusado. Senha errada recebe sempre a mesma resposta genérica.
     if (!passwordEncoder.matches(password, user.getPasswordHash())) {
       attemptTracker.recordFailure(user.getId());
       throw new BadCredentialsException("Invalid credentials");
+    }
+    if (user.getStatus() != UserStatus.ACTIVE) {
+      log.info("Login rejected for userId={} status={}", user.getId(), user.getStatus());
+      throw switch (user.getStatus()) {
+        case PENDING_APPROVAL -> AccountNotActiveException.pending();
+        case REJECTED -> AccountNotActiveException.rejected(user.getRejectionReason());
+        default -> new BadCredentialsException("Account not active");
+      };
     }
     // A senha é conferida sem trava (é lento e aberto ao público). Se ela foi trocada ou a conta
     // removida nesse meio-tempo, as sessões já foram encerradas e esta não pode nascer.

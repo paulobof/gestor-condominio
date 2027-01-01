@@ -2,6 +2,7 @@ package br.com.condominio.shared.exception;
 
 import br.com.condominio.feature.access.AccessException;
 import br.com.condominio.feature.announcement.AnnouncementException;
+import br.com.condominio.feature.auth.AccountNotActiveException;
 import br.com.condominio.feature.auth.RefreshTokenRotatedException;
 import br.com.condominio.feature.classified.ClassifiedException;
 import br.com.condominio.feature.complaint.ComplaintException;
@@ -379,6 +380,16 @@ public class GlobalExceptionHandler {
                 "INVALID_CREDENTIALS",
                 "E-mail ou senha inválidos, ou cadastro não ativo.",
                 requestId()));
+  }
+
+  /**
+   * Senha certa, mas o cadastro ainda não entra (pendente ou recusado). 403 com código próprio para
+   * a tela explicar o que aconteceu; nunca acontece com senha errada (ver {@code AuthService}).
+   */
+  @ExceptionHandler(AccountNotActiveException.class)
+  public ResponseEntity<ApiError> handleAccountNotActive(AccountNotActiveException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN)
+        .body(ApiError.of(403, "Forbidden", ex.getCode(), ex.getMessage(), requestId()));
   }
 
   /**

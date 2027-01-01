@@ -128,3 +128,51 @@ describe('LoginForm — biometria', () => {
     expect(toast).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('LoginForm — por que não entrou', () => {
+  const rejectWith = (status: number, code: string, message?: string) =>
+    login.mockRejectedValueOnce({ response: { status, data: { code, message } } });
+
+  it('credencial inválida: mensagem genérica, sem dizer se o e-mail existe', async () => {
+    rejectWith(401, 'INVALID_CREDENTIALS');
+    const user = userEvent.setup();
+    renderForm();
+    await fillAndSubmit(user);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('E-mail ou senha inválidos.');
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it('cadastro pendente: explica quem aprova', async () => {
+    rejectWith(403, 'ACCOUNT_PENDING', 'Seu cadastro ainda está aguardando aprovação.');
+    const user = userEvent.setup();
+    renderForm();
+    await fillAndSubmit(user);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/aguardando aprovação/i);
+    expect(alert).toHaveTextContent(/responsável pela sua unidade/i);
+  });
+
+  it('cadastro recusado: mostra o motivo enviado pelo servidor', async () => {
+    rejectWith(403, 'ACCOUNT_REJECTED', 'Seu cadastro não foi aprovado. Motivo: Unidade errada');
+    const user = userEvent.setup();
+    renderForm();
+    await fillAndSubmit(user);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Motivo: Unidade errada');
+  });
+
+  it('erro de campo fica ligado ao input por aria-describedby', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    const email = screen.getByLabelText('E-mail');
+    await waitFor(() => expect(email).toHaveAttribute('aria-describedby', 'email-error'));
+    expect(document.getElementById('email-error')).toHaveTextContent('Informe seu e-mail');
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('aria-describedby', 'password-error');
+  });
+});

@@ -13,9 +13,10 @@ const useAuthMock = vi.mocked(useAuth);
 function renderAt(
   path: string,
   status: 'loading' | 'authenticated' | 'unauthenticated',
-  promptLogin = vi.fn()
+  promptLogin = vi.fn(),
+  sessionExpired = false
 ) {
-  useAuthMock.mockReturnValue({ status } as never);
+  useAuthMock.mockReturnValue({ status, sessionExpired } as never);
   render(
     <MemoryRouter initialEntries={[path]}>
       <LoginPromptContext.Provider value={{ promptLogin }}>
@@ -53,5 +54,15 @@ describe('ProtectedRoute', () => {
     const promptLogin = renderAt('/avisos', 'authenticated');
     expect(screen.getByText('avisos')).toBeInTheDocument();
     expect(promptLogin).not.toHaveBeenCalled();
+  });
+
+  it('sessão venceu na área com conta: home com o popup avisando, e volta à tela ao entrar', () => {
+    const promptLogin = renderAt('/avisos', 'unauthenticated', vi.fn(), true);
+    expect(screen.getByText('home pública')).toBeInTheDocument();
+    expect(promptLogin).toHaveBeenCalledWith({
+      destination: '/avisos',
+      onPath: '/',
+      reason: 'Sua sessão expirou. Entre novamente.',
+    });
   });
 });

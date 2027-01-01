@@ -1,13 +1,18 @@
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { refresh } from '@/features/auth/api/authApi';
 import { api, setAccessToken, setUnauthorizedHandler } from './api';
 
-type Reply = { status: number; data?: unknown };
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+
+type Reply = { status: number; data?: unknown } | 'offline' | 'timeout';
 
 const session = { accessToken: 'novo', user: { id: 'u1' } };
 const rotated: Reply = { status: 401, data: { code: 'SESSION_ROTATED' } };
 const invalid: Reply = { status: 401, data: { code: 'SESSION_INVALID' } };
+const forbidden: Reply = { status: 403, data: {} };
+const serverDown: Reply = { status: 503, data: {} };
 const onUnauthorized = vi.fn();
 let refreshReplies: Reply[];
 let refreshCalls: number;
@@ -24,6 +29,9 @@ const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
         ? { status: 200, data: 'ok' }
         : { status: 401, data: {} };
   }
+  if (reply === 'offline') throw new AxiosError('Network Error', 'ERR_NETWORK', config, {});
+  if (reply === 'timeout')
+    throw new AxiosError(config.timeoutErrorMessage, 'ECONNABORTED', config, {});
   const response = { ...reply, data: reply.data, statusText: '', headers: {}, config };
   if (reply.status >= 400) throw new AxiosError('erro', undefined, config, null, response);
   return response;
@@ -72,5 +80,51 @@ describe('renovação da sessão', () => {
     refreshReplies = [{ status: 200, data: session }];
     await Promise.all([refresh(), api.get('/avisos'), api.get('/tags')]);
     expect(refreshCalls).toBe(1);
+  });
+});
+
+describe('rede e sessão', () => {
+  it('chamadas à API desistem depois de 25s', () => {
+    expect(api.defaults.timeout).toBe(25_000);
+  });
+
+  it('sessão recusada na renovação (401): desloga', async () => {
+    refreshReplies = [invalid];
+    await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it('sessão recusada na renovação (403): desloga', async () => {
+    refreshReplies = [forbidden];
+    await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['sem rede', 'offline' as const],
+    ['servidor fora', serverDown],
+    ['tempo esgotado', 'timeout' as const],
+  ])('renovação falhou por %s: mantém a sessão e avisa', async (_, reply) => {
+    refreshReplies = [reply];
+    await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), { id: 'connection' });
+  });
+
+  it('chamada comum sem rede avisa "Sem conexão, tente de novo."', async () => {
+    setAccessToken('novo');
+    api.defaults.adapter = async (config) => {
+      throw new AxiosError('Network Error', 'ERR_NETWORK', config, {});
+    };
+    await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
+    expect(toast.error).toHaveBeenCalledWith('Sem conexão, tente de novo.', { id: 'connection' });
+  });
+
+  it('cancelamento não é falta de conexão', async () => {
+    api.defaults.adapter = async (config) => {
+      throw new AxiosError('canceled', 'ERR_CANCELED', config, {});
+    };
+    await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

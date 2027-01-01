@@ -1,5 +1,6 @@
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { LoginPromptProvider } from '@/features/auth/LoginPromptProvider';
+import { REQUIRES_ACCOUNT, SessionExpiredPrompt } from '@/features/auth/SessionExpiredPrompt';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { Shell } from '@/components/layout/Shell';
@@ -190,6 +191,7 @@ const PollAdminDetailPage = lazyPage(
 function LoginPromptLayout() {
   return (
     <LoginPromptProvider>
+      <SessionExpiredPrompt />
       <Outlet />
     </LoginPromptProvider>
   );
@@ -228,6 +230,7 @@ const router = createBrowserRouter([
       },
       {
         // Casca autenticada: escrita, area da unidade, admin e dados pessoais.
+        handle: REQUIRES_ACCOUNT,
         element: (
           <ProtectedRoute>
             <Shell />

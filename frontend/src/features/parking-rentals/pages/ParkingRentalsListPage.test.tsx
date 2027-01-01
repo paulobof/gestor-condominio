@@ -51,16 +51,22 @@ describe('ParkingRentalsListPage', () => {
     expect(screen.getByText(/R\$\s?350,00\/mês/)).toBeInTheDocument();
   });
 
-  it('mostra estado vazio', async () => {
+  it('vazio: explica para que serve e oferece anunciar', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('Nenhuma vaga anunciada.')).toBeInTheDocument();
+    expect(await screen.findByText(/nenhuma vaga anunciada/i)).toHaveTextContent(
+      /vagas de garagem/
+    );
+    expect(screen.getByRole('link', { name: 'Anunciar a primeira vaga' })).toHaveAttribute(
+      'href',
+      '/vagas/aluguel/novo'
+    );
   });
 
   it('filtra por status ao clicar na aba', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    await screen.findByText('Nenhuma vaga anunciada.');
+    await screen.findByText(/nenhuma vaga anunciada/i);
     await userEvent.click(screen.getByRole('tab', { name: 'Alugados' }));
     await waitFor(() => expect(listMock).toHaveBeenCalledWith('RENTED'));
   });

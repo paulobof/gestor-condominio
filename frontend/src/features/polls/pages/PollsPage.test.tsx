@@ -1,12 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api/pollsApi', async (original) => ({
   ...(await original<typeof import('../api/pollsApi')>()),
   listPolls: vi.fn(),
 }));
 
+vi.mock('@/features/auth/useAuth', () => ({ useAuth: vi.fn() }));
+
+import { useAuth } from '@/features/auth/useAuth';
 import { listPolls, type Participation, type PollStatus } from '../api/pollsApi';
 import { PollsPage } from './PollsPage';
 
@@ -20,7 +23,42 @@ const summary = (id: string, status: PollStatus, p: Partial<Participation> = {})
   participation: { canVote: true, unitVoted: false, votedByMe: false, ...p },
 });
 
+beforeEach(() => {
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', authorities: [] } } as never);
+});
+
+const empty = { content: [], totalElements: 0, totalPages: 0, number: 0 };
+
 describe('PollsPage', () => {
+  it('vazio para morador: explica quem abre e quando aparece', async () => {
+    vi.mocked(listPolls).mockResolvedValue(empty);
+    render(
+      <MemoryRouter>
+        <PollsPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/nenhuma enquete por enquanto/i)).toHaveTextContent(
+      /administração/
+    );
+    expect(screen.queryByRole('link', { name: /criar enquete/i })).not.toBeInTheDocument();
+  });
+
+  it('vazio para quem gerencia: leva à criação', async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { id: 'u1', authorities: ['POLL_MANAGE'] },
+    } as never);
+    vi.mocked(listPolls).mockResolvedValue(empty);
+    render(
+      <MemoryRouter>
+        <PollsPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('link', { name: /criar enquete/i })).toHaveAttribute(
+      'href',
+      '/admin/enquetes'
+    );
+  });
+
   it('diz a situação de cada enquete para quem está logado', async () => {
     vi.mocked(listPolls).mockResolvedValue({
       content: [

@@ -170,7 +170,23 @@ export function DocumentsPage() {
       loading={loading}
       error={failed && 'Não foi possível carregar os documentos.'}
       onRetry={load}
-      empty="Nenhum documento publicado."
+      empty={
+        canManage
+          ? 'Nenhum documento publicado. Publique aqui o regimento interno, atas de assembleia e outros documentos do condomínio.'
+          : 'Nenhum documento publicado ainda. A administração publica aqui o regimento interno, atas de assembleia e outros documentos do condomínio.'
+      }
+      emptyAction={
+        canManage && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px]"
+            onClick={() => scrollToSection('enviar')}
+          >
+            Enviar o primeiro documento
+          </Button>
+        )
+      }
       search={(d) => `${d.title} ${TYPE_LABELS[d.type]}`}
       searchPlaceholder="Buscar documento"
       filters={[{ label: 'Tipo de documento', value: (d) => TYPE_LABELS[d.type] }]}
@@ -185,6 +201,7 @@ export function DocumentsPage() {
   return (
     <Page variant="table">
       <PageHeader
+        documentTitle="Documentos"
         title={
           <>
             <FileText className="h-6 w-6" aria-hidden="true" />

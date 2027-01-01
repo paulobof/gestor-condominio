@@ -66,16 +66,40 @@ describe('RecommendationsListPage', () => {
     expect(screen.getByText('Mora aqui')).toBeInTheDocument();
   });
 
-  it('mostra estado vazio', async () => {
+  it('vazio: explica para que serve e oferece indicar a quem tem conta', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('Nenhuma indicação.')).toBeInTheDocument();
+    expect(await screen.findByText(/ainda não há indicações/i)).toHaveTextContent(
+      /profissionais e serviços/
+    );
+    expect(screen.getByRole('link', { name: 'Indicar um profissional' })).toHaveAttribute(
+      'href',
+      '/indicacoes/nova'
+    );
+  });
+
+  it('vazio com busca: diz que nada bateu com a busca', async () => {
+    listMock.mockResolvedValue(page([]));
+    renderPage();
+    await screen.findByText(/ainda não há indicações/i);
+    await userEvent.type(screen.getByLabelText('Buscar'), 'xyz');
+    expect(await screen.findByText(/nenhuma indicação encontrada/i)).toBeInTheDocument();
+  });
+
+  it('vazio para visitante: sem ação, diz quando aparece conteúdo', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: null } as never);
+    listMock.mockResolvedValue(page([]));
+    renderPage();
+    expect(await screen.findByText(/ainda não há indicações/i)).toHaveTextContent(
+      /assim que um morador publicar/
+    );
+    expect(screen.queryByRole('link', { name: 'Indicar um profissional' })).not.toBeInTheDocument();
   });
 
   it('digitar busca refaz a query com o termo', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    await screen.findByText('Nenhuma indicação.');
+    await screen.findByText(/ainda não há indicações/i);
 
     await userEvent.type(screen.getByLabelText('Buscar'), 'sofa');
 
@@ -103,7 +127,7 @@ describe('RecommendationsListPage', () => {
       { id: 't1', slug: 'encanador', label: 'Encanador', color: null },
     ]);
     renderPage();
-    await screen.findByText('Nenhuma indicação.');
+    await screen.findByText(/ainda não há indicações/i);
 
     await userEvent.type(screen.getByLabelText('Filtrar por tag'), 'enc');
 
@@ -115,14 +139,14 @@ describe('RecommendationsListPage', () => {
     vi.mocked(useAuth).mockReturnValue({ user: null } as never);
     listMock.mockResolvedValue(page([]));
     renderPage();
-    await screen.findByText('Nenhuma indicação.');
+    await screen.findByText(/ainda não há indicações/i);
     expect(screen.queryByRole('link', { name: /nova indicação/i })).not.toBeInTheDocument();
   });
 
   it('logado vê o botão "Nova indicação"', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    await screen.findByText('Nenhuma indicação.');
+    await screen.findByText(/ainda não há indicações/i);
     expect(screen.getByRole('link', { name: /nova indicação/i })).toBeInTheDocument();
   });
 
@@ -130,7 +154,7 @@ describe('RecommendationsListPage', () => {
     listMock.mockResolvedValue(page([]));
     searchTagsMock.mockResolvedValue([{ id: 't1', slug: 'vidro', label: 'Vidro', color: null }]);
     renderPage();
-    await screen.findByText('Nenhuma indicação.');
+    await screen.findByText(/ainda não há indicações/i);
 
     const input = screen.getByLabelText('Filtrar por tag');
     await userEvent.type(input, 'vid');
@@ -146,7 +170,7 @@ describe('RecommendationsListPage', () => {
     listMock.mockResolvedValue(page([]));
     searchTagsMock.mockResolvedValue([]);
     renderPage();
-    await screen.findByText('Nenhuma indicação.');
+    await screen.findByText(/ainda não há indicações/i);
 
     await userEvent.type(screen.getByLabelText('Filtrar por tag'), 'xyz');
     expect(await screen.findByText('Nenhuma tag encontrada.')).toBeInTheDocument();

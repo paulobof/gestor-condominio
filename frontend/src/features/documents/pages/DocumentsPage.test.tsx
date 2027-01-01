@@ -57,13 +57,29 @@ describe('DocumentsPage', () => {
     expect(screen.queryByText('Enviar documento')).not.toBeInTheDocument();
   });
 
-  it('mostra estado vazio', async () => {
+  it('vazio para morador: explica o que aparece aqui, sem ação', async () => {
     setUser([]);
     listMock.mockResolvedValue([]);
 
     render(<DocumentsPage />);
 
-    expect(await screen.findByText('Nenhum documento publicado.')).toBeInTheDocument();
+    expect(await screen.findByText(/nenhum documento publicado/i)).toHaveTextContent(
+      /administração publica/
+    );
+    expect(
+      screen.queryByRole('button', { name: /enviar o primeiro documento/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('vazio para quem gerencia: oferece enviar o primeiro', async () => {
+    setUser(['DOCUMENT_MANAGE']);
+    listMock.mockResolvedValue([]);
+
+    render(<DocumentsPage />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Enviar o primeiro documento' })
+    ).toBeInTheDocument();
   });
 
   it('exibe o formulário de upload apenas com DOCUMENT_MANAGE', async () => {
@@ -88,7 +104,7 @@ describe('DocumentsPage', () => {
     await user.selectOptions(screen.getByLabelText('Tipo'), 'RI');
     const file = new File(['%PDF-1.4'], 'ri.pdf', { type: 'application/pdf' });
     await user.upload(screen.getByLabelText(/Arquivo/), file);
-    await user.click(screen.getByRole('button', { name: /Enviar/ }));
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
     await waitFor(() =>
       expect(uploadMock).toHaveBeenCalledWith('Regimento Interno 2026', 'RI', file)

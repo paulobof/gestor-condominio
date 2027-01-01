@@ -31,7 +31,7 @@ const COLUMNS = (to: (r: ParkingRental) => string, from: string): Column<Parking
       <Link
         to={to(r)}
         state={{ from }}
-        className="inline-flex min-h-7 items-center rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex min-h-7 items-center pointer-coarse:min-h-11 rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Vaga {r.spotNumber}
       </Link>
@@ -97,7 +97,20 @@ export function ParkingRentalsListPage() {
           loading={list.loading}
           error={list.error && 'Não foi possível carregar as vagas.'}
           onRetry={list.refresh}
-          empty="Nenhuma vaga anunciada."
+          empty={
+            status === 'ACTIVE'
+              ? 'Nenhuma vaga anunciada no momento. Aqui os moradores anunciam vagas de garagem para alugar.'
+              : status === 'RENTED'
+                ? 'Nenhuma vaga alugada.'
+                : 'Nenhuma vaga arquivada.'
+          }
+          emptyAction={
+            status === 'ACTIVE' && (
+              <Button asChild variant="outline" className="min-h-[44px]">
+                <Link to="/vagas/aluguel/novo">Anunciar a primeira vaga</Link>
+              </Button>
+            )
+          }
           columns={COLUMNS(to, from)}
           filters={[
             { label: 'Torre', value: (r) => r.tower },

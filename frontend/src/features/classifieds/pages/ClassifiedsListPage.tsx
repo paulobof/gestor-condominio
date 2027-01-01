@@ -51,7 +51,24 @@ export function ClassifiedsListPage() {
       Não foi possível carregar os anúncios.
     </ErrorState>
   ) : items.length === 0 ? (
-    <EmptyState>Nenhum anúncio.</EmptyState>
+    status === 'ACTIVE' ? (
+      <EmptyState
+        action={
+          user && (
+            <Button asChild variant="outline" className="min-h-[44px]">
+              <Link to="/classificados/novo">Anunciar</Link>
+            </Button>
+          )
+        }
+      >
+        Ainda não há anúncios. Aqui os moradores vendem, doam ou procuram itens entre vizinhos.
+        {!user && ' Os anúncios aparecem aqui assim que um morador publicar.'}
+      </EmptyState>
+    ) : (
+      <EmptyState>
+        {status === 'SOLD' ? 'Nenhum anúncio vendido.' : 'Nenhum anúncio arquivado.'}
+      </EmptyState>
+    )
   ) : (
     <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {items.map((c) => (

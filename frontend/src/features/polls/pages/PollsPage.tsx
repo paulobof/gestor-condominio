@@ -5,6 +5,7 @@ import { ListPlaceholder } from '@/components/list/DataList';
 import { Button } from '@/components/ui/button';
 import { formatInstantTimeBR } from '@/lib/date';
 import { useRecords } from '@/lib/useRecords';
+import { useAuth } from '@/features/auth/useAuth';
 import { listPolls, type PollSummary } from '../api/pollsApi';
 import { PollStatusBadge } from '../components/PollStatusBadge';
 
@@ -41,6 +42,8 @@ function PollCard({ poll }: { poll: PollSummary }) {
 
 export function PollsPage() {
   const list = useRecords<PollSummary>(listPolls, false);
+  const { user } = useAuth();
+  const canManage = !!user?.authorities.includes('POLL_MANAGE');
   return (
     <Page variant="list">
       <PageHeader
@@ -53,7 +56,18 @@ export function PollsPage() {
           loading={list.loading}
           error={list.error && 'Não foi possível carregar as enquetes.'}
           onRetry={list.refresh}
-          empty="Nenhuma enquete por enquanto."
+          empty={
+            canManage
+              ? 'Nenhuma enquete por enquanto. Crie uma para consultar os moradores — cada unidade vota uma vez.'
+              : 'Nenhuma enquete por enquanto. As enquetes são abertas pela administração para consultar os moradores; quando houver uma, ela aparece aqui para sua unidade votar.'
+          }
+          emptyAction={
+            canManage && (
+              <Button asChild variant="outline" className="min-h-[44px]">
+                <Link to="/admin/enquetes">Criar enquete</Link>
+              </Button>
+            )
+          }
         />
       ) : (
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">

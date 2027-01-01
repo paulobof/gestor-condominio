@@ -63,10 +63,25 @@ describe('AnnouncementsListPage', () => {
     expect(screen.queryByText('Fixado')).not.toBeInTheDocument();
   });
 
-  it('mostra estado vazio', async () => {
+  it('vazio para morador: explica o mural e quando aparece aviso, sem ação', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('Nenhum aviso.')).toBeInTheDocument();
+    expect(await screen.findByText(/nenhum aviso no momento/i)).toHaveTextContent(
+      /quando houver um novo/
+    );
+    expect(
+      screen.queryByRole('link', { name: /publicar o primeiro aviso/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('vazio para quem gerencia: oferece publicar', async () => {
+    setUser(['ANNOUNCEMENT_MANAGE']);
+    listMock.mockResolvedValue(page([]));
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Publicar o primeiro aviso' })).toHaveAttribute(
+      'href',
+      '/avisos/novo'
+    );
   });
 
   it('quem tem ANNOUNCEMENT_MANAGE vê "Novo aviso"', async () => {
@@ -81,7 +96,7 @@ describe('AnnouncementsListPage', () => {
     setUser([]);
     listMock.mockResolvedValue(page([]));
     renderPage();
-    await screen.findByText('Nenhum aviso.');
+    await screen.findByText(/nenhum aviso no momento/i);
 
     expect(screen.queryByRole('link', { name: /novo aviso/i })).not.toBeInTheDocument();
   });

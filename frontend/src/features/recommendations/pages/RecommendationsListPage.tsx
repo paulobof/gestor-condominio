@@ -165,7 +165,23 @@ export function RecommendationsListPage() {
       {loading ? (
         <ListSkeleton rows={3} />
       ) : items.length === 0 ? (
-        <EmptyState>Nenhuma indicação.</EmptyState>
+        search.trim() || tag ? (
+          <EmptyState>Nenhuma indicação encontrada para essa busca.</EmptyState>
+        ) : (
+          <EmptyState
+            action={
+              user && (
+                <Button asChild variant="outline" className="min-h-[44px]">
+                  <Link to="/indicacoes/nova">Indicar um profissional</Link>
+                </Button>
+              )
+            }
+          >
+            Ainda não há indicações. Aqui os moradores recomendam profissionais e serviços em que
+            confiam.
+            {!user && ' As indicações aparecem aqui assim que um morador publicar.'}
+          </EmptyState>
+        )
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {items.map((r) => {

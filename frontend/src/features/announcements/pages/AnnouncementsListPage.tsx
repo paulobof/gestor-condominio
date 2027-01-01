@@ -83,7 +83,7 @@ export function AnnouncementsListPage() {
       ? [
           {
             header: 'Ordem',
-            className: 'w-32',
+            className: 'w-36',
             sort: (a: Announcement) => items.indexOf(a),
             cell: (a: Announcement) => {
               const i = items.indexOf(a);
@@ -92,7 +92,7 @@ export function AnnouncementsListPage() {
                   <span className="w-6 tabular-nums text-muted-foreground">{i + 1}</span>
                   <Button
                     variant="ghost"
-                    className="h-8 w-8 p-0"
+                    className="h-11 w-11 p-0"
                     aria-label={`Mover para cima: ${a.title}`}
                     disabled={i === 0}
                     onClick={() => move(i, i - 1)}
@@ -101,7 +101,7 @@ export function AnnouncementsListPage() {
                   </Button>
                   <Button
                     variant="ghost"
-                    className="h-8 w-8 p-0"
+                    className="h-11 w-11 p-0"
                     aria-label={`Mover para baixo: ${a.title}`}
                     disabled={i === items.length - 1}
                     onClick={() => move(i, i + 1)}
@@ -139,7 +139,18 @@ export function AnnouncementsListPage() {
         loading={list.loading}
         error={list.error && 'Não foi possível carregar os avisos.'}
         onRetry={refresh}
-        empty="Nenhum aviso."
+        empty={
+          canManage
+            ? 'Nenhum aviso publicado. O mural é onde a administração publica comunicados para todos os moradores.'
+            : 'Nenhum aviso no momento. O mural reúne os comunicados da administração do condomínio — quando houver um novo, ele aparece aqui.'
+        }
+        emptyAction={
+          canManage && (
+            <Button asChild variant="outline" className="min-h-[44px]">
+              <Link to="/avisos/novo">Publicar o primeiro aviso</Link>
+            </Button>
+          )
+        }
         columns={columns}
         search={(a) => `${a.title} ${a.body}`}
         searchPlaceholder="Buscar aviso"

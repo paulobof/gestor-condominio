@@ -39,16 +39,32 @@ describe('ClassifiedsListPage', () => {
     expect(listMock).toHaveBeenCalledWith('ACTIVE');
   });
 
-  it('mostra estado vazio', async () => {
+  it('vazio: explica para que serve e oferece anunciar a quem tem conta', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    expect(await screen.findByText('Nenhum anúncio.')).toBeInTheDocument();
+    expect(await screen.findByText(/ainda não há anúncios/i)).toHaveTextContent(
+      /vendem, doam ou procuram/
+    );
+    expect(screen.getByRole('link', { name: 'Anunciar' })).toHaveAttribute(
+      'href',
+      '/classificados/novo'
+    );
+  });
+
+  it('vazio para visitante: sem ação, diz quando aparece conteúdo', async () => {
+    vi.mocked(useAuth).mockReturnValue({ user: null } as never);
+    listMock.mockResolvedValue(page([]));
+    renderPage();
+    expect(await screen.findByText(/ainda não há anúncios/i)).toHaveTextContent(
+      /assim que um morador publicar/
+    );
+    expect(screen.queryByRole('link', { name: 'Anunciar' })).not.toBeInTheDocument();
   });
 
   it('trocar o filtro para Vendidos refaz a busca com SOLD', async () => {
     listMock.mockResolvedValue(page([]));
     renderPage();
-    await screen.findByText('Nenhum anúncio.');
+    await screen.findByText(/ainda não há anúncios/i);
 
     await userEvent.click(screen.getByRole('tab', { name: 'Vendidos' }));
 
@@ -70,13 +86,13 @@ describe('ClassifiedsListPage', () => {
     vi.mocked(useAuth).mockReturnValue({ user: null } as never);
     listMock.mockResolvedValue(page([]));
     const { unmount } = renderPage();
-    await screen.findByText('Nenhum anúncio.');
+    await screen.findByText(/ainda não há anúncios/i);
     expect(screen.queryByRole('link', { name: /novo anúncio/i })).not.toBeInTheDocument();
     unmount();
 
     vi.mocked(useAuth).mockReturnValue({ user: { id: 'u1', authorities: [] } } as never);
     renderPage();
-    await screen.findByText('Nenhum anúncio.');
+    await screen.findByText(/ainda não há anúncios/i);
     expect(screen.getByRole('link', { name: /novo anúncio/i })).toBeInTheDocument();
   });
 });

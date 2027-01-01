@@ -32,7 +32,8 @@ let registration: FakeRegistration;
 let routeChanged: () => void;
 let clock: number;
 let busy: boolean;
-const reload = vi.fn();
+/** Novo a cada teste: a recarga de contingência (timer de 3s) de um teste não vaza para outro. */
+let reload = vi.fn();
 const notify = vi.fn();
 
 function start() {
@@ -55,10 +56,14 @@ async function flush() {
 const takeOver = () => container.dispatchEvent(new Event('controllerchange'));
 const type = () => document.dispatchEvent(new Event('input'));
 const touch = () => document.dispatchEvent(new Event('pointerdown'));
+/** A troca após navegar espera 1s para a tela nova assentar. */
+const afterSettle = { timeout: 3000 };
 const clickUpdate = () => (notify.mock.calls[0][0] as () => void)();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
+  reload = vi.fn();
   clock = 0;
   busy = false;
   registration = new FakeRegistration();
@@ -96,7 +101,10 @@ describe('aviso de versão nova', () => {
     touch();
     const worker = registration.publish();
     routeChanged();
-    expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    await vi.waitFor(
+      () => expect(worker.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' }),
+      afterSettle
+    );
     takeOver();
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -109,7 +117,7 @@ describe('aviso de versão nova', () => {
 
     // Saiu da tela do formulário: o que foi digitado já não está na tela.
     routeChanged();
-    expect(worker.postMessage).toHaveBeenCalled();
+    await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled(), afterSettle);
   });
 
   it('com chamada à API em andamento, espera ela terminar', async () => {
@@ -120,10 +128,31 @@ describe('aviso de versão nova', () => {
       const worker = registration.publish();
       busy = true;
       routeChanged();
+      vi.advanceTimersByTime(1100);
       expect(worker.postMessage).not.toHaveBeenCalled();
       busy = false;
       vi.advanceTimersByTime(600);
       expect(worker.postMessage).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('service worker novo não assumiu em 3s: recarrega mesmo assim, uma vez por minuto', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      await start();
+      touch();
+      registration.publish();
+      clickUpdate();
+      vi.advanceTimersByTime(3100);
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      // Página recarregada, mas o Chrome ainda segurou a troca: não entra em loop.
+      await start();
+      registration.publish();
+      vi.advanceTimersByTime(3100);
+      expect(reload).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
@@ -152,7 +181,7 @@ describe('aviso de versão nova', () => {
     expect(reload).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledTimes(1);
     routeChanged();
-    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1), afterSettle);
   });
 
   it('primeira instalação não recarrega', async () => {

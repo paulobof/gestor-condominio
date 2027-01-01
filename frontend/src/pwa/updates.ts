@@ -3,6 +3,15 @@ const CHECK_EVERY_MS = 60 * 60 * 1000;
 const STARTUP_WINDOW_MS = 10_000;
 /** Com requisição em andamento na troca de tela, espera ela terminar antes de recarregar. */
 const BUSY_RETRY_MS = 500;
+const SETTLE_AFTER_NAVIGATION_MS = 1000;
+/**
+ * O Chrome às vezes segura a troca mesmo com o SKIP_WAITING recebido (o service worker antigo ainda
+ * atendendo a página). Sem a troca nesse prazo, recarrega: a página nova pede de novo e assume.
+ */
+const TAKEOVER_TIMEOUT_MS = 3000;
+const FALLBACK_RELOAD_KEY = 'sw-fallback-reload-at';
+/** Recarga de contingência no máximo uma vez por minuto, para nunca virar loop. */
+const FALLBACK_GUARD_MS = 60_000;
 /**
  * Cache-marcador: "esta página pergunta antes de atualizar". O public/sw-legacy.js só deixa o
  * service worker novo esperando a confirmação quando ele existe; senão assume sozinho.
@@ -62,8 +71,22 @@ export function keepAppUpdated({
     if (applying) return;
     applying = true;
     // O service worker novo assume e dispara `controllerchange`, que recarrega a página.
-    if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
-    else reloadOnce(); // outra aba já ativou a versão nova
+    if (!waiting) return reloadOnce(); // outra aba já ativou a versão nova
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    window.setTimeout(() => {
+      if (!reloading && mayFallbackReload()) reloadOnce();
+    }, TAKEOVER_TIMEOUT_MS);
+  };
+
+  const mayFallbackReload = () => {
+    try {
+      const last = sessionStorage.getItem(FALLBACK_RELOAD_KEY);
+      if (last !== null && now() - Number(last) < FALLBACK_GUARD_MS) return false;
+      sessionStorage.setItem(FALLBACK_RELOAD_KEY, String(now()));
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const updateAvailable = (worker: ServiceWorker | null) => {
@@ -109,7 +132,9 @@ export function keepAppUpdated({
   );
   onRouteChange(() => {
     editing = false;
-    applyAfterNavigation();
+    // Dá tempo da tela nova baixar o que precisa: com o service worker antigo ocupado atendendo a
+    // página, o Chrome adia a troca.
+    window.setTimeout(applyAfterNavigation, SETTLE_AFTER_NAVIGATION_MS);
   });
 
   const watch = (registration: ServiceWorkerRegistration) => {

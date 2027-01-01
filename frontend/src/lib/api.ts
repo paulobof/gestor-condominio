@@ -50,14 +50,30 @@ function warnConnection(err: unknown) {
   toast.error(timedOut ? TIMEOUT_MESSAGE : OFFLINE_MESSAGE, { id: 'connection' });
 }
 
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
-  return config;
-});
+/** Chamadas em andamento: a atualização do app espera zerar para não perder uma gravação. */
+let inFlight = 0;
+
+export function hasPendingRequests(): boolean {
+  return inFlight > 0;
+}
+
+api.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    inFlight++;
+    if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+    return config;
+  },
+  undefined,
+  { synchronous: true }
+);
 
 api.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    inFlight--;
+    return r;
+  },
   async (error: AxiosError) => {
+    inFlight--;
     if (isConnectionError(error)) {
       warnConnection(error);
       return Promise.reject(error);

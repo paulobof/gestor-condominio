@@ -2,7 +2,7 @@ import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 import { refresh } from '@/features/auth/api/authApi';
-import { api, setAccessToken, setUnauthorizedHandler } from './api';
+import { api, hasPendingRequests, setAccessToken, setUnauthorizedHandler } from './api';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
@@ -126,5 +126,20 @@ describe('rede e sessão', () => {
     };
     await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('chamadas em andamento', () => {
+  it('conta enquanto a chamada não termina, com sucesso ou erro', async () => {
+    setAccessToken('novo');
+    const ok = api.get('/avisos');
+    expect(hasPendingRequests()).toBe(true);
+    await ok;
+    expect(hasPendingRequests()).toBe(false);
+
+    refreshReplies = [invalid];
+    setAccessToken('vencido');
+    await expect(api.get('/avisos')).rejects.toBeInstanceOf(AxiosError);
+    expect(hasPendingRequests()).toBe(false);
   });
 });

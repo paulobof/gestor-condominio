@@ -19,7 +19,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       VitePWA({
-        registerType: 'autoUpdate',
+        // Versão nova espera a confirmação (aviso "Atualizar" em src/pwa/updates.ts).
+        registerType: 'prompt',
         includeAssets: ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
         manifest: {
           name: 'HELBOR TRILOGY HOME',
@@ -41,6 +42,8 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           importScripts: ['sw-legacy.js'],
+          // Na primeira instalação já controla a página aberta (sem precisar recarregar).
+          clientsClaim: true,
           // SPA fallback; nunca cachear chamadas à API (sempre rede).
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api/],

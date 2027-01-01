@@ -85,23 +85,31 @@ test('aparelho com versão antiga, sem recarga própria, se cura na primeira abe
   await expect.poll(() => buildOf(page), { timeout: 15_000 }).toBe('v2');
 });
 
-test('app já aberto: não descarta o que foi digitado; atualiza ao trocar de tela', async ({
+test('app já aberto: avisa da versão nova sem descartar o que foi digitado; atualiza ao trocar de tela', async ({
   page,
 }) => {
   await install(page, '/login');
   await page.getByLabel('E-mail', { exact: true }).fill('ana@example.com');
   build = 'v2';
   // Voltar ao app (celular: trazer de volta para a frente) procura versão nova.
-  await page.evaluate(() => {
-    const w = window as unknown as { changed: boolean };
-    navigator.serviceWorker.addEventListener('controllerchange', () => (w.changed = true));
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await page.waitForFunction(() => (window as unknown as { changed: boolean }).changed);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Nova versão disponível')).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(500);
   await expect(page.getByLabel('E-mail', { exact: true })).toHaveValue('ana@example.com');
   expect(await buildOf(page)).toBe('v1');
 
   await page.locator('a[href^="/"]').first().click();
+  await expect.poll(() => buildOf(page), { timeout: 15_000 }).toBe('v2');
+});
+
+test('app já aberto: "Atualizar" no aviso troca para a versão nova na hora', async ({ page }) => {
+  await install(page, '/');
+  await page.mouse.click(5, 5); // a pessoa já está usando o app
+  build = 'v2';
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Nova versão disponível')).toBeVisible({ timeout: 15_000 });
+  expect(await buildOf(page)).toBe('v1');
+
+  await page.getByRole('button', { name: 'Atualizar' }).click();
   await expect.poll(() => buildOf(page), { timeout: 15_000 }).toBe('v2');
 });
